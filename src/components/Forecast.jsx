@@ -1,62 +1,83 @@
+import { useState } from 'react';
 import Icon from './Icon.jsx';
 import { describe, dayName, round } from '../lib/weather.js';
 
-/* 시간별: 선택한 날의 시간들. 오늘이면 지금부터 24시간 */
+const COLUMN = 54;
+const GRAPH_HEIGHT = 42;
+
 export function Hourly({ w, date }) {
-  const hours = date === w.today
-    ? w.hours.slice(w.nowIndex, w.nowIndex + 25)
-    : w.hours.filter((h) => h.date === date);
-  if (!hours.length) return null;
+  const [metric, setMetric] = useState('temp');
+  const today = date === w.today;
+  const hours = today ? w.hours.slice(w.nowIndex, w.nowIndex + 24) : w.hours.filter((h) => h.date === date);
+  if (today && hours.length) {
+    const [first] = hours;
+    hours[0] = { ...first, temp: w.now.temp, code: w.now.code, day: w.now.day };
+  }
   const temps = hours.map((h) => h.temp);
-  const hi = Math.max(...temps), lo = Math.min(...temps);
-  const COL = 58, H = 28;
-  const y = (t) => (hi === lo ? H / 2 : 4 + (1 - (t - lo) / (hi - lo)) * (H - 8));
-  const pts = hours.map((h, i) => `${i * COL + COL / 2},${y(h.temp)}`).join(' ');
+  const high = Math.max(...temps);
+  const low = Math.min(...temps);
+  const y = (temp) => high === low ? GRAPH_HEIGHT / 2 : 5 + (1 - (temp - low) / (high - low)) * (GRAPH_HEIGHT - 10);
+  const x = (index) => index * COLUMN + COLUMN / 2;
+  const width = hours.length * COLUMN;
 
   return (
-    <div className="hourly" role="list" aria-label="시간별 예보">
-      <div className="hourly-track" style={{ width: hours.length * COL }}>
-        <svg className="hourly-line" width={hours.length * COL} height={H} aria-hidden="true">
-          <polyline points={pts} />
-          {hours.map((h, i) => <circle key={h.time} cx={i * COL + COL / 2} cy={y(h.temp)} r="2.2" />)}
-        </svg>
-        {hours.map((h, i) => {
-          const d = describe(h.code);
-          const isNow = date === w.today && i === 0;
-          const newDay = i > 0 && h.hour === 0;
-          return (
-            <div className={'hour' + (newDay ? ' new-day' : '')} key={h.time} role="listitem" style={{ width: COL }}>
-              <span className="hour-temp">{round(h.temp)}°</span>
-              <Icon name={d.icon} day={h.day} size={22} />
-              <span className={'hour-pop' + (h.pop >= 50 ? ' wet' : '')}>{h.pop >= 20 ? `${h.pop}%` : ''}</span>
-              <span className="hour-time">{isNow ? '지금' : newDay ? dayName(h.date, w.today).replace('요일', '') : `${h.hour}시`}</span>
-            </div>
-          );
-        })}
+    <>
+      <div className="panel-title hourly-title">
+        <div><h2>{today ? '시간별 예보' : `${dayName(date, w.today)} 시간별 예보`}</h2>
+          {today && <span>지금부터 24시간</span>}
+        </div>
+        <div className="metric" role="group" aria-label="그래프 항목">
+          <button type="button" aria-pressed={metric === 'temp'} onClick={() => setMetric('temp')}>기온</button>
+          <button type="button" aria-pressed={metric === 'pop'} onClick={() => setMetric('pop')}>강수확률</button>
+        </div>
       </div>
-    </div>
+      <div className="hourly" tabIndex={0} role="region" aria-label="옆으로 스크롤하여 시간별 예보 보기">
+        <div className="hourly-track" style={{ width }}>
+          <ol className="hourly-list">
+            {hours.map((h, i) => {
+              const desc = describe(h.code);
+              const showDate = today && i > 0 && h.hour === 0;
+              return (
+                <li className={'hour' + (showDate ? ' new-day' : '')} key={h.time} style={{ width: COLUMN }}>
+                  <span className="hour-time">{today && i === 0 ? '지금' : showDate ? `${+h.date.slice(5, 7)}/${+h.date.slice(8, 10)}` : `${h.hour}시`}</span>
+                  <span className="hour-icon" title={desc.label}><Icon name={desc.icon} day={h.day} size={22} /><span className="sr-only">{desc.label}</span></span>
+                  <span className="hour-value">{metric === 'temp' ? `${round(h.temp)}°` : h.pop == null ? '–' : `${h.pop}%`}</span>
+                  <span className="hour-graph" aria-hidden="true">
+                    {metric === 'pop' && h.pop != null && <i style={{ height: h.pop + '%' }} />}
+                  </span>
+                </li>
+              );
+            })}
+          </ol>
+          {metric === 'temp' && (
+            <svg className="hourly-line" width={width} height={GRAPH_HEIGHT} aria-hidden="true">
+              <polyline points={hours.map((h, i) => `${x(i)},${y(h.temp)}`).join(' ')} />
+              {hours.map((h, i) => <circle key={h.time} cx={x(i)} cy={y(h.temp)} r="2.6" />)}
+            </svg>
+          )}
+        </div>
+      </div>
+    </>
   );
 }
 
-/* 7일: 누르면 아래 추천이 그날 기준으로 바뀜 */
 export function Weekly({ w, selected, onSelect }) {
-  const lo = Math.min(...w.days.map((d) => d.min));
-  const hi = Math.max(...w.days.map((d) => d.max));
-  const pct = (t) => ((t - lo) / (hi - lo || 1)) * 100;
+  const low = Math.min(...w.days.map((d) => d.min));
+  const high = Math.max(...w.days.map((d) => d.max));
+  const position = (temp) => (temp - low) / (high - low || 1) * 100;
+
   return (
-    <ol className="weekly" aria-label="7일 예보">
+    <ol className="weekly">
       {w.days.map((d) => {
         const desc = describe(d.code);
-        const on = d.date === selected;
-        const md = `${+d.date.slice(5, 7)}.${+d.date.slice(8, 10)}`;
         return (
           <li key={d.date}>
-            <button className={'day' + (on ? ' on' : '')} onClick={() => onSelect(d.date)} aria-pressed={on}>
-              <span className="day-name">{dayName(d.date, w.today)}<small>{md}</small></span>
-              <span className="day-icon" title={desc.label}><Icon name={desc.icon} size={22} /></span>
-              <span className={'day-pop' + (d.pop >= 50 ? ' wet' : '')}>{d.pop >= 20 ? `${d.pop}%` : ''}</span>
+            <button className="day" type="button" onClick={() => onSelect(d.date)} aria-pressed={d.date === selected}>
+              <span className="day-name">{dayName(d.date, w.today)}<small>{+d.date.slice(5, 7)}/{+d.date.slice(8, 10)}</small></span>
+              <span className="day-icon" title={desc.label}><Icon name={desc.icon} size={23} /><span className="sr-only">{desc.label}</span></span>
+              <span className="day-pop" title="최대 강수확률"><span className="sr-only">최대 강수확률 </span>{d.pop == null ? '–' : `${d.pop}%`}</span>
               <span className="day-min">{round(d.min)}°</span>
-              <span className="day-bar"><i style={{ left: pct(d.min) + '%', right: 100 - pct(d.max) + '%' }} /></span>
+              <span className="day-range" aria-hidden="true"><i style={{ left: position(d.min) + '%', width: position(d.max) - position(d.min) + '%' }} /></span>
               <span className="day-max">{round(d.max)}°</span>
             </button>
           </li>

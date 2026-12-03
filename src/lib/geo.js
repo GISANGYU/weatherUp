@@ -42,15 +42,40 @@ export async function reverseName({ lat, lon }) {
   }
 }
 
+const CITIES = [
+  SEOUL,
+  { name: '부산', sub: '', lat: 35.1796, lon: 129.0756 },
+  { name: '대구', sub: '', lat: 35.8714, lon: 128.6014 },
+  { name: '인천', sub: '', lat: 37.4563, lon: 126.7052 },
+  { name: '광주', sub: '', lat: 35.1595, lon: 126.8526 },
+  { name: '대전', sub: '', lat: 36.3504, lon: 127.3845 },
+  { name: '울산', sub: '', lat: 35.5384, lon: 129.3114 },
+  { name: '세종', sub: '', lat: 36.4800, lon: 127.2890 },
+];
+
 export async function searchPlace(query) {
-  const q = new URLSearchParams({ name: query, count: '6', language: 'ko', format: 'json' });
-  const r = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${q}`);
-  const j = await r.json();
-  return (j.results || []).map((x) => ({
-    name: x.name,
-    sub: [x.admin1, x.country_code !== 'KR' ? x.country : ''].filter(Boolean).join(' · '),
-    lat: x.latitude,
-    lon: x.longitude,
-    source: 'search',
-  }));
+  const cityName = query.replace(/\s*(특별자치시|특별시|광역시|시)$/, '');
+  const city = CITIES.find((place) => place.name === cityName);
+  const q = new URLSearchParams({ name: city ? cityName : query, count: '6', language: 'ko', format: 'json' });
+
+  try {
+    const response = await fetch(`https://geocoding-api.open-meteo.com/v1/search?${q}`);
+    if (!response.ok) throw new Error(`geocoding ${response.status}`);
+    const data = await response.json();
+    const results = (data.results || [])
+      .filter((place) => !city || place.country_code !== 'KR' ||
+        Math.abs(place.latitude - city.lat) >= 0.2 || Math.abs(place.longitude - city.lon) >= 0.2)
+      .map((place) => ({
+        name: place.name,
+        sub: [...new Set([place.admin2, place.admin1, place.country_code !== 'KR' ? place.country : '']
+          .filter((part) => part && part !== place.name))].join(' · '),
+        lat: place.latitude,
+        lon: place.longitude,
+        source: 'search',
+      }));
+    return city ? [{ ...city, source: 'search' }, ...results] : results;
+  } catch (error) {
+    if (city) return [{ ...city, source: 'search' }];
+    throw error;
+  }
 }

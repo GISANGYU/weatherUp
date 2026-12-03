@@ -1,7 +1,7 @@
 // Open-Meteo 예보 API (키 없음). 현재 + 시간별 + 7일, 어제 같은 시각 비교용으로 past_days=1
 const FORECAST = 'https://api.open-meteo.com/v1/forecast';
 
-export async function fetchWeather({ lat, lon }) {
+export async function fetchWeather({ lat, lon }, signal) {
   const q = new URLSearchParams({
     latitude: lat.toFixed(4),
     longitude: lon.toFixed(4),
@@ -13,7 +13,7 @@ export async function fetchWeather({ lat, lon }) {
     hourly: 'temperature_2m,apparent_temperature,precipitation_probability,precipitation,weather_code,wind_speed_10m,is_day',
     daily: 'weather_code,temperature_2m_max,temperature_2m_min,precipitation_probability_max,precipitation_sum,sunrise,sunset,uv_index_max,wind_speed_10m_max',
   });
-  const res = await fetch(`${FORECAST}?${q}`);
+  const res = await fetch(`${FORECAST}?${q}`, { signal });
   if (!res.ok) throw new Error(`weather ${res.status}`);
   return normalize(await res.json());
 }
@@ -27,7 +27,7 @@ function normalize(j) {
     hour: +t.slice(11, 13),
     temp: h.temperature_2m[i],
     feels: h.apparent_temperature[i],
-    pop: h.precipitation_probability[i] ?? 0,
+    pop: h.precipitation_probability[i] ?? null,
     rain: h.precipitation[i],
     code: h.weather_code[i],
     wind: h.wind_speed_10m[i],
@@ -39,7 +39,7 @@ function normalize(j) {
     code: d.weather_code[i],
     max: d.temperature_2m_max[i],
     min: d.temperature_2m_min[i],
-    pop: d.precipitation_probability_max[i] ?? 0,
+    pop: d.precipitation_probability_max[i] ?? null,
     rain: d.precipitation_sum[i],
     sunrise: d.sunrise[i],
     sunset: d.sunset[i],
@@ -66,7 +66,7 @@ function normalize(j) {
     now,
     yesterday,
     hours,
-    nowIndex: idx,
+    nowIndex: idx >= 0 ? idx : hours.findIndex((h) => h.date === today),
     days: days.filter((x) => x.date >= today), // past_days 로 딸려온 어제 제외
     today,
     tz: j.timezone,

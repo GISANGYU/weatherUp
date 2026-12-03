@@ -1,5 +1,4 @@
-import { useCallback, useEffect, useMemo, useState } from 'react';
-import Sky from './components/Sky.jsx';
+import { useEffect, useState } from 'react';
 import Icon from './components/Icon.jsx';
 import Place from './components/Place.jsx';
 import { Hourly, Weekly } from './components/Forecast.jsx';
@@ -8,200 +7,201 @@ import { fetchWeather, describe, dayName, PREVIEWS, WEEK, round } from './lib/we
 import { SEOUL, loadSaved, save, getPosition, reverseName } from './lib/geo.js';
 import { dayContext, outfit, foods, activities, tracks, summary } from './lib/recommend.js';
 
-// 밝은 하늘(어두운 글자) 테마
-const LIGHT = new Set(['snowy', 'dusty']);
-
 export default function App() {
   const [loc, setLoc] = useState(() => loadSaved() || SEOUL);
-  const [w, setW] = useState(null);
-  const [err, setErr] = useState(null);
-  const [date, setDate] = useState(null);
-  const [preview, setPreview] = useState(null); // 수동 전환한 날씨 코드
+  const [forecast, setForecast] = useState(null);
+  const [failed, setFailed] = useState(false);
+  const [attempt, setAttempt] = useState(0);
+  const [selected, setSelected] = useState(null);
+  const [preview, setPreview] = useState(null);
   const [locating, setLocating] = useState(false);
   const [notice, setNotice] = useState('');
 
-  const load = useCallback(async (l) => {
-    setErr(null);
-    try {
-      const data = await fetchWeather(l);
-      setW(data);
-      setDate((d) => (d && data.days.some((x) => x.date === d) ? d : data.today));
-    } catch (e) {
-      setErr('날씨를 불러오지 못했어요. 잠시 뒤 다시 시도해 주세요.');
-    }
-  }, []);
-
-  useEffect(() => { load(loc); }, [loc, load]);
-
-  // 10분마다 새로 받기 (탭이 보일 때만)
   useEffect(() => {
-    const id = setInterval(() => { if (!document.hidden) load(loc); }, 10 * 60 * 1000);
-    return () => clearInterval(id);
-  }, [loc, load]);
+    let request;
+    const load = async () => {
+      request?.abort();
+      const controller = new AbortController();
+      request = controller;
+      setFailed(false);
+      try {
+        const data = await fetchWeather(loc, controller.signal);
+        if (!controller.signal.aborted) setForecast({ loc, data });
+      } catch {
+        if (!controller.signal.aborted) setFailed(true);
+      }
+    };
 
-  const pickPlace = (p) => { setLoc(p); save(p); setPreview(null); };
+    load();
+    const timer = setInterval(() => { if (!document.hidden) load(); }, 10 * 60 * 1000);
+    return () => { request?.abort(); clearInterval(timer); };
+  }, [loc, attempt]);
 
-  const locate = async () => {
+  useEffect(() => {
+    if (!notice) return;
+    const timer = setTimeout(() => setNotice(''), 5000);
+    return () => clearTimeout(timer);
+  }, [notice]);
+
+  function pickPlace(place) {
+    setLoc(place);
+    save(place);
+    setSelected(null);
+    setPreview(null);
+    setFailed(false);
+    setNotice('');
+  }
+
+  async function locate() {
     setLocating(true);
     try {
       const pos = await getPosition();
       const name = await reverseName(pos);
       pickPlace({ ...pos, ...name, source: 'gps' });
-    } catch (e) {
-      setNotice(e?.code === 1 ? '위치 권한이 꺼져 있어요. 지역을 검색해서 골라 주세요.' : '현재 위치를 찾지 못했어요.');
-      setTimeout(() => setNotice(''), 4000);
+    } catch (error) {
+      setNotice(error?.code === 1 ? '위치 권한을 허용하거나 지역을 검색해 주세요.' : '현재 위치를 찾을 수 없습니다. 지역을 검색해 주세요.');
     } finally {
       setLocating(false);
     }
-  };
+  }
 
-  const view = useMemo(() => {
-    if (!w || !date) return null;
-    const ctx = dayContext(w, date, preview);
-    const isDay = preview != null ? true : date === w.today ? w.now.day : true;
-    return {
-      ctx,
-      isDay,
-      outfit: outfit(ctx),
-      foods: foods(ctx),
-      acts: activities(ctx),
-      music: tracks(ctx, isDay),
-      lines: summary(w, ctx),
-    };
-  }, [w, date, preview]);
-
-  // 하늘 테마: 미리보기 > 지금 날씨
-  const skyCode = preview ?? w?.now.code;
-  const sky = skyCode != null ? describe(skyCode) : { theme: 'sunny', label: '' };
-  const skyDay = preview != null ? true : w ? w.now.day : true;
-  const tone = LIGHT.has(sky.theme) && skyDay ? 'light' : 'dark';
-
-  useEffect(() => {
-    document.documentElement.dataset.theme = sky.theme;
-    const meta = document.querySelector('meta[name="theme-color"]');
-    if (meta) meta.content = getComputedStyle(document.querySelector('.sky') || document.body).backgroundColor;
-  }, [sky.theme, skyDay]);
+  const w = forecast?.loc === loc ? forecast.data : null;
+  const date = w?.days.some((d) => d.date === selected) ? selected : w?.today;
+  const current = w && describe(w.now.code);
+  const liveContext = w && dayContext(w, date);
+  const ctx = w && dayContext(w, date, preview);
+  const outfitData = ctx && outfit(ctx);
+  const placeName = [loc.name, loc.sub].filter(Boolean).join(' ');
+  const dateTitle = w && dayName(date, w.today);
 
   return (
-    <div className="app" data-theme={sky.theme} data-time={skyDay ? 'day' : 'night'} data-tone={tone}>
-      <section className="sky">
-        <Sky theme={sky.theme} day={skyDay} />
-        <div className="wrap">
-          <header className="bar">
-            <a className="logo" href={import.meta.env.BASE_URL} aria-label="WeatherUp 처음으로">WeatherUp</a>
-            <Place loc={loc} onPick={pickPlace} onLocate={locate} locating={locating} />
-          </header>
+    <>
+      <header className="site-header">
+        <div className="wrap bar">
+          <a className="logo" href={import.meta.env.BASE_URL} aria-label="WeatherUp 처음으로">Weather<span>Up</span></a>
+          <nav className="site-nav" aria-label="주 메뉴">
+            <a href="#forecast">일기예보</a>
+            <a href="#recommendations">생활 추천</a>
+          </nav>
+          <Place loc={loc} onPick={pickPlace} onLocate={locate} locating={locating} />
+        </div>
+      </header>
 
-          {notice && <p className="toast" role="status">{notice}</p>}
+      <main className="wrap main">
+        <section id="forecast" aria-labelledby="place-heading">
+          <div className="page-head">
+            <div>
+              <p className="date-line">{w && dateLabel(w.today, true)}</p>
+              <h1 id="place-heading">{placeName} 날씨</h1>
+            </div>
+            {loc.source === 'default' && (
+              <button className="locate-link" onClick={locate} disabled={locating}>
+                <Icon name="locate" size={17} />{locating ? '위치 확인 중' : '내 위치로 보기'}
+              </button>
+            )}
+          </div>
 
-          {err && (
-            <div className="state">
-              <p>{err}</p>
-              <button onClick={() => load(loc)}>다시 불러오기</button>
+          {notice && <p className="notice" role="status">{notice}</p>}
+          {failed && (
+            <div className="state" role="status">
+              <p>{w ? '최신 예보를 가져오지 못했습니다.' : '날씨 정보를 불러오지 못했습니다.'}</p>
+              <button onClick={() => setAttempt((n) => n + 1)}>다시 불러오기</button>
             </div>
           )}
+          {!w && !failed && <div className="state" role="status">날씨 정보를 불러오는 중입니다.</div>}
 
-          {!w && !err && <Skeleton />}
-
-          {w && view && (
-            <div className="now-grid">
-              <div className="now">
-                <p className="now-meta">
-                  {stamp(w.now.time)} 기준
-                  {loc.source === 'default' && <button className="link" onClick={locate}>내 위치로 보기</button>}
-                </p>
-                <div className="now-temp">
-                  <span className="deg">{round(w.now.temp)}</span><span className="unit">°</span>
+          {w && (
+            <div className="forecast-grid">
+              <section className="current" aria-labelledby="current-heading" data-condition={current.theme} data-night={!w.now.day}>
+                <div className="current-head">
+                  <h2 id="current-heading">현재 날씨</h2>
+                  <span>{w.now.time.slice(11, 16)} 기준</span>
                 </div>
-                <p className="now-cond">
-                  {preview != null ? <><span className="pv">미리보기</span>{sky.label}</> : describe(w.now.code).label}
-                </p>
-                <p className="now-sub">
-                  체감 {round(w.now.feels)}° <i /> 최고 {round(w.days[0].max)}° <i /> 최저 {round(w.days[0].min)}° <i /> 습도 {w.now.humidity}% <i /> 바람 {round(w.now.wind)}m/s
-                </p>
-                <div className="now-lines">
-                  {(date === w.today && preview == null ? view.lines : summary(w, dayContext(w, w.today))).map((l) => <p key={l}>{l}</p>)}
+                <div className="current-body">
+                  <div>
+                    <p className="temperature">{round(w.now.temp)}<span>°</span><small>C</small></p>
+                    <p className="condition">{current.label} <span>체감 {round(w.now.feels)}°</span></p>
+                  </div>
+                  <Icon name={current.icon} day={w.now.day} size={128} className="current-icon" />
                 </div>
+                <dl className="weather-facts">
+                  <div><dt>최저 / 최고</dt><dd>{round(w.days[0].min)}° / {round(w.days[0].max)}°</dd></div>
+                  <div><dt>습도</dt><dd>{w.now.humidity}%</dd></div>
+                  <div><dt>바람</dt><dd>{round(w.now.wind)} m/s</dd></div>
+                </dl>
+              </section>
 
-                <div className="switch">
-                  <span className="switch-label">다른 날씨로 바꿔 보기</span>
-                  <div className="chips" role="group" aria-label="날씨 바꿔 보기">
+              <section className="hours forecast-panel" aria-label={dateTitle + ' 시간별 예보'}>
+                <Hourly key={date} w={w} date={date} />
+              </section>
+
+              <section className="week forecast-panel" aria-labelledby="weekly-heading">
+                <div className="panel-title">
+                  <h2 id="weekly-heading">7일 예보</h2>
+                  <span>최저 · 최고</span>
+                </div>
+                <Weekly w={w} selected={date} onSelect={(d) => { setSelected(d); setPreview(null); }} />
+              </section>
+            </div>
+          )}
+        </section>
+
+        {w && ctx && (
+          <section className="paper" id="recommendations" aria-labelledby="rec-heading">
+            <div className="rec-head">
+              <div>
+                <p className="date-line">{dateLabel(date)} {dateTitle} · {liveContext.label}</p>
+                <h2 id="rec-heading">생활 추천</h2>
+              </div>
+              <details className="preview">
+                <summary>추천 미리보기</summary>
+                <div className="preview-panel">
+                  <p>날씨를 바꿔 추천을 미리 볼 수 있습니다.</p>
+                  <div className="chips" role="group" aria-label="추천에 적용할 날씨">
+                    <button className={preview == null ? 'on' : ''} aria-pressed={preview == null} onClick={() => setPreview(null)}>실제 날씨</button>
                     {PREVIEWS.map((p) => (
-                      <button key={p.theme} className={'chip' + (preview === p.code ? ' on' : '')} aria-pressed={preview === p.code}
-                        onClick={() => setPreview(preview === p.code ? null : p.code)}>
-                        <Icon name={describe(p.code).icon} size={16} />{p.label}
-                      </button>
+                      <button key={p.code} className={preview === p.code ? 'on' : ''} aria-pressed={preview === p.code} onClick={() => setPreview(p.code)}>{p.label}</button>
                     ))}
-                    {preview != null && (
-                      <button className="chip back" onClick={() => setPreview(null)}><Icon name="undo" size={16} />실제 날씨</button>
-                    )}
                   </div>
                 </div>
-              </div>
-
-              <aside className="week">
-                <h2 className="mini-h">7일 예보</h2>
-                <Weekly w={w} selected={date} onSelect={setDate} />
-              </aside>
-
-              <div className="hours">
-                <h2 className="mini-h">{date === w.today ? '앞으로 24시간' : `${dayName(date, w.today)} 시간별`}</h2>
-                <Hourly w={w} date={date} />
-              </div>
+              </details>
             </div>
-          )}
-        </div>
-      </section>
 
-      {w && view && (
-        <main className="paper">
-          <nav className="tabs" aria-label="추천 바로가기">
-            <div className="wrap tabs-in">
-              <p className="tabs-day">
-                <b>{dayName(date, w.today)}</b>
-                <span>{dateLabel(date)} · {preview != null ? `${describe(preview).label}(미리보기)` : view.ctx.label} · {round(view.ctx.min)}°/{round(view.ctx.max)}°</span>
-              </p>
-              <div className="tabs-links">
-                <a href="#outfit">옷차림</a><a href="#food">먹을 것</a><a href="#activity">할 것</a><a href="#music">들을 것</a>
+            <div className="brief" aria-live="polite">
+              <div>
+                <Icon name={preview == null ? 'arrow' : ctx.icon} size={21} />
+                <p>{preview == null ? summary(w, liveContext) : `${ctx.label} 조건으로 추천 미리보기 중`}</p>
               </div>
+              {preview != null && <button onClick={() => setPreview(null)}>실제 날씨로 돌아가기</button>}
             </div>
-          </nav>
-          <div className="wrap">
-            <Outfit ctx={view.ctx} data={view.outfit} />
-            <Food data={view.foods} />
-            <Activity data={view.acts} />
-            <Music list={view.music} label={preview != null ? describe(preview).label : view.ctx.label} />
-          </div>
-        </main>
-      )}
+
+            <nav className="section-nav" aria-label="생활 추천 바로가기">
+              <a href="#outfit">옷차림</a><a href="#food">메뉴</a><a href="#activity">활동</a><a href="#music">음악</a>
+            </nav>
+            <Outfit ctx={ctx} data={outfitData} />
+            <Food data={foods(ctx)} placeName={placeName} />
+            <Activity data={activities(ctx)} placeName={placeName} />
+            <Music list={tracks(ctx, date === w.today ? w.now.day : true)} />
+          </section>
+        )}
+      </main>
 
       <footer className="foot">
         <div className="wrap foot-in">
-          <p className="logo">WeatherUp</p>
-          <p>날씨 Open-Meteo · 위치 BigDataCloud · 지역 검색 Open-Meteo Geocoding · 앨범 커버 iTunes · 사진 Unsplash</p>
-          <p>예보는 참고용이에요. 기상특보는 기상청 날씨누리에서 확인하세요.</p>
-          <p className="muted">© 2026 유기상</p>
+          <p className="logo">Weather<span>Up</span></p>
+          <div>
+            <p>예보 <a href="https://open-meteo.com/">Open-Meteo</a> · 위치 BigDataCloud · 사진 Unsplash · 앨범 커버 iTunes</p>
+            <p><a href="https://www.weather.go.kr/">기상청 날씨누리</a>에서 기상특보를 확인할 수 있습니다.</p>
+          </div>
+          <p>© 2026 유기상</p>
         </div>
       </footer>
-    </div>
+    </>
   );
 }
 
-function Skeleton() {
-  return (
-    <div className="now-grid skel" aria-busy="true" aria-label="불러오는 중">
-      <div className="now"><span className="sk w40" /><span className="sk big" /><span className="sk w60" /><span className="sk w80" /></div>
-      <aside className="week">{Array.from({ length: 7 }, (_, i) => <span key={i} className="sk row" />)}</aside>
-    </div>
-  );
-}
-
-function stamp(t) {
-  const d = new Date(t);
-  const h = d.getHours(), m = String(d.getMinutes()).padStart(2, '0');
-  return `${d.getMonth() + 1}월 ${d.getDate()}일 (${WEEK[d.getDay()]}) ${h < 12 ? '오전' : '오후'} ${h % 12 || 12}:${m}`;
-}
-function dateLabel(date) {
-  const d = new Date(date + 'T00:00');
-  return `${d.getMonth() + 1}월 ${d.getDate()}일`;
+function dateLabel(date, weekday = false) {
+  const [year, month, day] = date.split('-').map(Number);
+  const week = WEEK[new Date(Date.UTC(year, month - 1, day)).getUTCDay()];
+  return `${month}월 ${day}일${weekday ? ` ${week}요일` : ''}`;
 }

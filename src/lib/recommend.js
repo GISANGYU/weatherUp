@@ -1,5 +1,5 @@
 import catalog from '../data/catalog.js';
-import { describe, hourLabel, round } from './weather.js';
+import { describe, dayName, hourLabel, round } from './weather.js';
 
 /* ───────── 하루 조건 정리 ─────────
    추천은 전부 이 ctx 하나에서 나온다. 오늘이면 지금부터 남은 낮 시간, 다른 날이면 그날 9~21시 기준 */
@@ -7,47 +7,51 @@ export function dayContext(w, date, previewCode = null) {
   const day = w.days.find((d) => d.date === date) || w.days[0];
   const isToday = date === w.today;
   const nowHour = isToday ? +w.now.time.slice(11, 13) : 0;
-  const out = w.hours.filter((h) => h.date === date && h.hour >= Math.max(9, isToday ? nowHour : 9) && h.hour <= 21);
-  const span = out.length ? out : w.hours.filter((h) => h.date === date);
-  const feels = span.reduce((s, h) => s + h.feels, 0) / span.length;
-  const wetHours = span.filter((h) => h.pop >= 50);
+  const hours = w.hours.filter((h) => h.date === date);
+  const firstHour = Math.max(9, nowHour);
+  const daytime = hours.filter((h) => h.hour >= firstHour && h.hour <= 21);
+  const remaining = hours.filter((h) => h.hour >= nowHour);
+  const span = daytime.length ? daytime : remaining;
+  const feels = span.length ? span.reduce((sum, h) => sum + h.feels, 0) / span.length : w.now.feels;
+  const period = span.length ? [span[0].hour, span.at(-1).hour] : null;
+  const wetHours = span.filter((h) => h.pop >= 50 && describe(h.code).theme !== 'snowy');
   const code = previewCode ?? (isToday ? w.now.code : day.code);
   const d = describe(code);
   const preview = previewCode != null;
   const wet = preview ? ['rainy', 'stormy'].includes(d.theme) : wetHours.length > 0 || ['rainy', 'stormy'].includes(d.theme);
-  const snow = preview ? d.theme === 'snowy' : d.theme === 'snowy' || span.some((h) => describe(h.code).theme === 'snowy' && h.pop >= 40);
+  const snow = preview ? d.theme === 'snowy' : d.theme === 'snowy' || span.some((h) => describe(h.code).theme === 'snowy' && (h.pop >= 40 || h.rain > 0));
   return {
     date, isToday, preview, code, ...d,
-    feels, min: day.min, max: day.max, gap: day.max - day.min,
+    feels, period, gap: day.max - day.min,
     pop: day.pop, wetHours, wet, snow,
-    wind: Math.max(...span.map((h) => h.wind)),
+    wind: span.length ? Math.max(...span.map((h) => h.wind)) : w.now.wind,
     uv: day.uv,
   };
 }
 
 /* ───────── 옷차림: 체감온도 구간 ───────── */
 const BANDS = [
-  { from: 28, title: '가장 얇게', outer: '없음', top: '민소매 · 반팔', bottom: '반바지 · 린넨 팬츠', shoes: '샌들' },
-  { from: 23, title: '반팔이면 충분해요', outer: '없음', top: '반팔 · 얇은 셔츠', bottom: '반바지 · 면바지', shoes: '스니커즈 · 로퍼' },
-  { from: 20, title: '긴팔 한 장', outer: '얇은 가디건', top: '긴팔 티 · 셔츠', bottom: '면바지 · 청바지', shoes: '스니커즈' },
-  { from: 17, title: '가디건을 걸치세요', outer: '가디건 · 셔켓', top: '얇은 니트 · 맨투맨', bottom: '청바지 · 슬랙스', shoes: '스니커즈' },
-  { from: 12, title: '자켓이 필요해요', outer: '자켓 · 트렌치코트', top: '니트 · 맨투맨', bottom: '청바지 · 슬랙스', shoes: '스니커즈 · 로퍼' },
-  { from: 9, title: '트렌치코트 날씨', outer: '트렌치코트 · 야상', top: '니트 · 후드티', bottom: '청바지 · 두꺼운 슬랙스', shoes: '스니커즈 · 첼시부츠' },
-  { from: 5, title: '코트를 입으세요', outer: '울 코트 · 가죽자켓', top: '니트 + 발열 내의', bottom: '기모 바지', shoes: '부츠' },
-  { from: -99, title: '패딩을 꺼낼 날씨', outer: '패딩 · 두꺼운 코트', top: '니트 + 발열 내의', bottom: '기모 바지', shoes: '방한 부츠' },
+  { from: 28, title: '민소매나 반팔', outer: '없음', top: '민소매 · 반팔', bottom: '반바지 · 린넨 팬츠', shoes: '샌들' },
+  { from: 23, title: '반팔이나 얇은 셔츠', outer: '없음', top: '반팔 · 얇은 셔츠', bottom: '반바지 · 면바지', shoes: '스니커즈 · 로퍼' },
+  { from: 20, title: '긴팔과 얇은 가디건', outer: '얇은 가디건', top: '긴팔 티 · 셔츠', bottom: '면바지 · 청바지', shoes: '스니커즈' },
+  { from: 17, title: '가디건이나 셔켓', outer: '가디건 · 셔켓', top: '얇은 니트 · 맨투맨', bottom: '청바지 · 슬랙스', shoes: '스니커즈' },
+  { from: 12, title: '재킷이나 트렌치코트', outer: '재킷 · 트렌치코트', top: '니트 · 맨투맨', bottom: '청바지 · 슬랙스', shoes: '스니커즈 · 로퍼' },
+  { from: 9, title: '트렌치코트와 니트', outer: '트렌치코트 · 야상', top: '니트 · 후드티', bottom: '청바지 · 두꺼운 슬랙스', shoes: '스니커즈 · 첼시부츠' },
+  { from: 5, title: '울 코트와 기모 바지', outer: '울 코트 · 가죽재킷', top: '니트 + 발열 내의', bottom: '기모 바지', shoes: '부츠' },
+  { from: -99, title: '패딩과 발열 내의', outer: '패딩 · 두꺼운 코트', top: '니트 + 발열 내의', bottom: '기모 바지', shoes: '방한 부츠' },
 ];
-export const BAND_SCALE = [-5, 5, 9, 12, 17, 20, 23, 28, 33];
 
 export function outfit(ctx) {
   const t = ctx.feels;
-  const band = BANDS.find((b) => t >= b.from);
+  const band = BANDS.find((b) => t >= b.from) || BANDS.at(-1);
   const extras = [];
-  if (ctx.wet) extras.push({ k: '우산', why: ctx.wetHours.length ? `${hourLabel(ctx.wetHours[0].hour)}부터 강수확률 ${ctx.wetHours[0].pop}%` : '비 예보' });
-  if (ctx.snow) extras.push({ k: '미끄럼 방지 신발', why: '눈 예보' });
+  const firstWet = ctx.wetHours[0];
+  if (ctx.wet) extras.push({ k: '우산', why: ctx.preview ? '비가 올 때' : firstWet ? `${hourLabel(firstWet.hour)} 강수확률 ${firstWet.pop}%` : '비 예보' });
+  if (ctx.snow) extras.push({ k: '미끄럼 방지 신발', why: ctx.preview ? '눈이 올 때' : '눈 예보' });
   if (t <= 2) extras.push({ k: '장갑 · 목도리', why: `체감 ${round(t)}°` });
-  if (ctx.wind >= 7) extras.push({ k: '바람막이 · 후드', why: `바람 최대 ${round(ctx.wind)}m/s` });
+  if (!ctx.preview && ctx.wind >= 7) extras.push({ k: '바람막이 · 후드', why: `바람 최대 ${round(ctx.wind)}m/s` });
   if (ctx.gap >= 10) extras.push({ k: '벗기 쉬운 겉옷', why: `일교차 ${round(ctx.gap)}°` });
-  if (ctx.uv >= 6 && !ctx.wet) extras.push({ k: '선크림 · 모자', why: `자외선 지수 ${round(ctx.uv)}` });
+  if (!ctx.preview && ctx.uv >= 6 && !ctx.wet) extras.push({ k: '선크림 · 모자', why: `자외선 지수 ${round(ctx.uv)}` });
 
   const looks = rank(catalog.looks, ctx.date + 'look', (l) => {
     const [lo, hi] = l.range;
@@ -76,17 +80,14 @@ export function foods(ctx) {
     if (ctx.wet && f.rain) s += 3;
     return s;
   }).slice(0, 5);
-  const why = ctx.wet ? '비 소식이 있어서 부침개 · 국물 쪽으로'
-    : cold ? `체감 ${round(ctx.feels)}°라 따뜻한 국물 위주로`
-    : hot ? `체감 ${round(ctx.feels)}°라 시원한 쪽으로`
-    : '덥지도 춥지도 않아서 가볍게';
-  return { list, why };
+  return { list, why: ctx.wet ? '비 오는 날 먹기 좋은 메뉴'
+    : cold ? '따뜻한 한 끼' : hot ? '시원하게 먹기 좋은 메뉴' : null };
 }
 
 /* ───────── 할 것 ───────── */
 export function activities(ctx) {
   const t = ctx.feels;
-  const outdoorOk = !ctx.wet && !['stormy', 'dusty'].includes(ctx.theme) && t >= 2 && t <= 31;
+  const outdoorOk = !ctx.wet && !['stormy', 'dusty'].includes(ctx.theme) && ctx.wind < 10 && t >= 2 && t <= 31;
   const ok = (a) => {
     switch (a.place) {
       case 'I': return true;
@@ -102,13 +103,10 @@ export function activities(ctx) {
     const outdoor = a.place[0] === 'O';
     return near(ctx.theme, a.theme) + (outdoorOk && outdoor ? 3 : 0) + (ctx.snow && a.place === 'OS' ? 4 : 0);
   }).slice(0, 4);
-  const why = ctx.snow ? '눈이 오니까 눈 올 때만 할 수 있는 것부터'
-    : ctx.wet ? '비 예보가 있어서 실내 위주로'
-    : ctx.theme === 'dusty' ? '공기가 뿌예서 실내 위주로'
-    : !outdoorOk && t < 2 ? `체감 ${round(t)}°라 오래 밖에 있기 힘들어서 실내 위주로`
-    : outdoorOk ? '밖에 있기 괜찮은 날이라 야외 위주로'
-    : '실내 위주로';
-  return { list, why, outdoorOk };
+  return { list, why: ctx.snow ? '눈 오는 날 할 만한 활동'
+    : ctx.wet ? (ctx.preview ? '비가 올 때 · 실내 위주' : '비 예보 · 실내 위주')
+    : ctx.theme === 'dusty' ? '안개 · 실내 위주'
+    : outdoorOk ? '가까운 곳에서 즐기는 야외 활동' : '실내 위주' };
 }
 
 /* ───────── 들을 것 ───────── */
@@ -117,32 +115,20 @@ export function tracks(ctx, isDay) {
   return rank(pool, ctx.date + ctx.theme + (isDay ? 'd' : 'n'), () => 0).slice(0, 6);
 }
 
-/* ───────── 하루 요약 문장 ───────── */
 export function summary(w, ctx) {
-  const lines = [];
-  if (ctx.isToday && !ctx.preview) {
-    if (w.yesterday) {
-      const diff = round(w.now.temp - w.yesterday.temp);
-      lines.push(diff === 0 ? '어제 이 시간과 기온이 같아요.' : `어제 이 시간보다 ${Math.abs(diff)}° ${diff > 0 ? '높아요' : '낮아요'}.`);
-    }
-    const nowIdx = w.nowIndex;
-    const next = w.hours.slice(nowIdx + 1, nowIdx + 13).find((h) => h.pop >= 50);
-    const nowWet = ['rainy', 'stormy', 'snowy'].includes(describe(w.now.code).theme);
-    if (nowWet) {
-      const stop = w.hours.slice(nowIdx + 1, nowIdx + 13).find((h) => h.pop < 30);
-      lines.push(stop ? `${hourLabel(stop.hour)}쯤 그칠 것 같아요.` : '오늘 안에는 그치지 않을 것 같아요.');
-    } else if (next) {
-      const kind = describe(next.code).theme === 'snowy' ? '눈' : '비';
-      lines.push(`${hourLabel(next.hour)}부터 ${kind} 소식이 있어요. 강수확률 ${next.pop}%.`);
-    } else {
-      lines.push('앞으로 12시간 동안 비 소식은 없어요.');
-    }
-  } else {
-    if (ctx.pop >= 50) lines.push(`강수확률이 최대 ${ctx.pop}%예요.`);
-    else lines.push('비 소식은 거의 없어요.');
+  const hours = ctx.isToday ? w.hours.slice(w.nowIndex + 1, w.nowIndex + 13) : w.hours.filter((h) => h.date === ctx.date);
+  const rainfall = hours.filter((h) => Number.isFinite(h.pop));
+  const firstWet = rainfall.find((h) => h.pop >= 50);
+  if (firstWet) {
+    const day = firstWet.date === ctx.date ? '' : dayName(firstWet.date, w.today) + ' ';
+    return `${day}${hourLabel(firstWet.hour)} 강수확률 ${firstWet.pop}%`;
   }
-  if (ctx.gap >= 10) lines.push(`일교차가 ${round(ctx.gap)}°나 돼요.`);
-  return lines;
+  if (ctx.gap >= 10) return `일교차 ${round(ctx.gap)}° · 아침저녁에 입을 겉옷을 챙기세요.`;
+  if (rainfall.length) {
+    const peak = Math.max(...rainfall.map((h) => h.pop));
+    return `${ctx.isToday ? '앞으로 12시간' : dayName(ctx.date, w.today)} 강수확률 최대 ${peak}%`;
+  }
+  return '강수확률 자료가 없습니다.';
 }
 
 /* ───────── 공통: 점수순 정렬 + 날짜로 고정되는 섞기 ─────────
