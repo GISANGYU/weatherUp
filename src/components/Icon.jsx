@@ -147,6 +147,50 @@ export default function Icon({ name, day = true, size = 24, className }) {
         </>
       );
       break;
+    case 'shirt':
+      body = <path d="M9 3.5L4 6l1.6 4.2L8 9.3V20.5h8V9.3l2.4.9L20 6l-5-2.5c-.4 1.4-1.6 2.3-3 2.3s-2.6-.9-3-2.3z" />;
+      break;
+    case 'bowl':
+      body = (
+        <>
+          <path d="M3.5 11.5h17a8.5 8.5 0 0 1-17 0z" />
+          <path d="M8 20h8" />
+          <path d="M9 8.5c0-1.5 1-1.5 1-3M13 8.5c0-1.5 1-1.5 1-3" />
+        </>
+      );
+      break;
+    case 'walk':
+      body = (
+        <>
+          <circle cx="13" cy="4.5" r="1.8" />
+          <path d="M10.5 21l2-6-2.5-2.5 1-4.5 3.5 3 3 1" />
+          <path d="M11 8l-3 2v3.5M12.5 15l2.5 2.5 1 3.5" />
+        </>
+      );
+      break;
+    case 'note':
+      body = (
+        <>
+          <path d="M9 18V5.5l11-2V16" />
+          <circle cx="6.5" cy="18" r="2.5" />
+          <circle cx="17.5" cy="16" r="2.5" />
+        </>
+      );
+      break;
+    case 'heart':
+      body = <path d="M12 20s-7.5-4.6-7.5-10.1A4.4 4.4 0 0 1 12 7.3a4.4 4.4 0 0 1 7.5 2.6C19.5 15.4 12 20 12 20z" />;
+      break;
+    case 'calendar':
+      body = (
+        <>
+          <rect x="4" y="5.5" width="16" height="15" rx="2" />
+          <path d="M4 10h16M8.5 3.5v4M15.5 3.5v4" />
+        </>
+      );
+      break;
+    case 'chevron':
+      body = <path d="M9 6l6 6-6 6" />;
+      break;
     default:
       body = <circle cx="12" cy="12" r="3" />;
   }

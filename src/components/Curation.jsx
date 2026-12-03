@@ -8,69 +8,74 @@ const mapSearch = (query) => `https://map.naver.com/p/search/${encodeURIComponen
 function BlockHead({ id, title, note }) {
   return (
     <header className="block-head">
-      <h3 id={id}>{title}</h3>
+      <h2 id={id} className="block-title">{title}</h2>
       {note && <p>{note}</p>}
     </header>
   );
 }
 
-export function Outfit({ ctx, data }) {
-  const { band, extras, looks } = data;
-  const period = ctx.period && (ctx.period[0] === ctx.period[1] ? `${ctx.period[0]}시` : `${ctx.period[0]}~${ctx.period[1]}시 평균`);
+/* 사진 카드: 사진 위 왼쪽에 이유 배지, 오른쪽에 저장 하트 */
+function Card({ item, kind, href, title, sub, badge, ratio = 'square', saved, onSave }) {
+  const isSaved = saved.some((x) => x.id === item.id);
+  return (
+    <li className={'card card-' + ratio}>
+      <a href={href} target="_blank" rel="noreferrer">
+        <div className="ph">
+          <img src={img(item.img)} alt="" loading="lazy" />
+          {badge && <span className="badge">{badge}</span>}
+        </div>
+        <h3 className="card-title">{title}</h3>
+        {sub && <p className="card-sub">{sub}</p>}
+      </a>
+      <button
+        className={'heart' + (isSaved ? ' on' : '')}
+        aria-pressed={isSaved}
+        aria-label={isSaved ? `${title} 저장 취소` : `${title} 저장`}
+        onClick={() => onSave({ id: item.id, title, kind, img: item.img, url: href })}
+      >
+        <Icon name="heart" size={18} />
+      </button>
+    </li>
+  );
+}
+
+export function Outfit({ ctx, data, saved, onSave }) {
+  const { band, looks } = data;
+  const period = ctx.period && (ctx.period[0] === ctx.period[1] ? `${ctx.period[0]}시` : `${ctx.period[0]}~${ctx.period[1]}시`);
+  const rows = [['겉옷', band.outer], ['상의', band.top], ['하의', band.bottom], ['신발', band.shoes]];
   return (
     <section className="block" id="outfit" aria-labelledby="h-outfit">
-      <BlockHead id="h-outfit" title="옷차림" note={`${period || '현재'} 체감온도 ${round(ctx.feels)}° 기준`} />
-
+      <BlockHead id="h-outfit" title="옷차림" note={`${period ? period + ' ' : ''}체감온도 평균 ${round(ctx.feels)}° 기준`} />
       <div className="outfit">
-        <div>
-          <h4>{band.title}</h4>
-          <dl className="outfit-table">
-            <div><dt>겉옷</dt><dd>{band.outer}</dd></div>
-            <div><dt>상의</dt><dd>{band.top}</dd></div>
-            <div><dt>하의</dt><dd>{band.bottom}</dd></div>
-            <div><dt>신발</dt><dd>{band.shoes}</dd></div>
-          </dl>
-        </div>
-        <div className="outfit-extra">
-          <h4>외출 준비</h4>
-          {extras.length ? (
-            <ul>
-              {extras.map((e) => <li key={e.k}><b>{e.k}</b><span>{e.why}</span></li>)}
-            </ul>
-          ) : (
-            <p className="muted">날씨에 따라 추가로 챙길 물건이 없습니다.</p>
-          )}
-        </div>
+        <p className="outfit-title">{band.title}</p>
+        <dl className="outfit-rows">
+          {rows.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}
+        </dl>
       </div>
-
-      <div className="looks">
+      <p className="list-note">이런 조합이 비슷해요</p>
+      <ul className="grid grid-3">
         {looks.map((l) => (
-          <a className="look" key={l.id} href={l.url} target="_blank" rel="noreferrer">
-            <div className="ph"><img src={img(l.img)} alt="" loading="lazy" /></div>
-            <p className="look-items">{l.items.join(' · ')}</p>
-            <p className="look-brand">{l.brand} <span aria-hidden="true">↗</span></p>
-          </a>
+          <Card key={l.id} item={l} kind="옷차림" href={l.url} title={l.items.slice(0, 2).join(' + ')} sub={l.brand}
+            ratio="tall" saved={saved} onSave={onSave} />
         ))}
-      </div>
+      </ul>
     </section>
   );
 }
 
-export function Food({ data, placeName }) {
+const FOOD_BADGE = (f, ctx) => (f.rain ? '비 오는 날' : f.temp === 'W' ? '따뜻한 메뉴' : f.temp === 'C' ? '시원한 메뉴' : null);
+
+export function Food({ data, placeName, saved, onSave }) {
   return (
     <section className="block" id="food" aria-labelledby="h-food">
-      <BlockHead id="h-food" title="메뉴" note={data.why} />
-      <ul className="food">
-        {data.list.map((f) => (
-          <li key={f.id}>
-            <a href={mapSearch(`${placeName} ${f.title}`)} target="_blank" rel="noreferrer" aria-label={`${f.title}, ${placeName} 주변 지도에서 검색`}>
-              <div className="ph"><img src={img(f.img)} alt="" loading="lazy" /></div>
-              <h4>{f.title} <span aria-hidden="true">↗</span></h4>
-              <p>{f.items.join(' · ')}</p>
-            </a>
-          </li>
+      <BlockHead id="h-food" title="먹을 것" note={data.why} />
+      <ul className="grid grid-4">
+        {data.list.slice(0, 4).map((f) => (
+          <Card key={f.id} item={f} kind="먹을 것" href={mapSearch(`${placeName} ${f.title}`)}
+            title={f.title} sub={f.items.join(' · ')} badge={FOOD_BADGE(f)} saved={saved} onSave={onSave} />
         ))}
       </ul>
+      <p className="list-note">사진을 누르면 {placeName} 근처에서 찾아봐요.</p>
     </section>
   );
 }
@@ -85,25 +90,20 @@ const ACTIVITY_NAMES = {
 };
 const HOME_ACTIVITIES = new Set(['ca3', 'ca10', 'rai3', 'rai4', 'rai5', 'rai6', 'rai7', 'rai8', 'rai9', 'rai10', 'rai11', 'snoa4']);
 
-export function Activity({ data, placeName }) {
+export function Activity({ data, placeName, saved, onSave }) {
   return (
     <section className="block" id="activity" aria-labelledby="h-act">
-      <BlockHead id="h-act" title="활동" note={data.why} />
-      <ul className="acts">
+      <BlockHead id="h-act" title="할 것" note={data.why} />
+      <ul className="grid grid-4">
         {data.list.map((a) => {
           const title = ACTIVITY_NAMES[a.id] || a.title;
           const atHome = HOME_ACTIVITIES.has(a.id);
-          const card = (
-            <>
-              <div className="ph"><img src={img(a.img)} alt="" loading="lazy" /></div>
-              <p className="activity-type">{atHome ? '집에서' : a.place.startsWith('O') ? '야외' : '실내'}</p>
-              <h4>{title}{!atHome && <span aria-hidden="true"> ↗</span>}</h4>
-            </>
-          );
+          const where = atHome ? '집에서' : a.place.startsWith('O') ? '야외' : '실내';
+          const meta = a.meta ? [a.meta.duration, a.meta.cost].filter((x) => x && x !== '자유').join(' · ') : '';
           return (
-            <li key={a.id}>
-              {atHome ? card : <a href={mapSearch(`${placeName} ${title}`)} target="_blank" rel="noreferrer">{card}</a>}
-            </li>
+            <Card key={a.id} item={a} kind="할 것" ratio="tall"
+              href={atHome ? `https://www.google.com/search?q=${encodeURIComponent(title)}` : mapSearch(`${placeName} ${title}`)}
+              title={title} sub={meta || a.items.join(' · ')} badge={where} saved={saved} onSave={onSave} />
           );
         })}
       </ul>
@@ -114,14 +114,14 @@ export function Activity({ data, placeName }) {
 export function Music({ list }) {
   return (
     <section className="block" id="music" aria-labelledby="h-music">
-      <BlockHead id="h-music" title="음악" note="YouTube에서 듣기" />
+      <BlockHead id="h-music" title="음악" note="누르면 YouTube에서 열려요" />
       <ul className="tracks">
         {list.map((m) => (
           <li key={m.title + m.artist}>
             <a href={m.link} target="_blank" rel="noreferrer">
               <Cover key={m.title + m.artist} title={m.title} artist={m.artist} />
               <span className="tr-txt"><b>{m.title}</b><span>{m.artist}</span></span>
-              <span className="tr-play"><Icon name="play" size={15} /></span>
+              <span className="tr-play" aria-hidden="true"><Icon name="play" size={14} /></span>
             </a>
           </li>
         ))}

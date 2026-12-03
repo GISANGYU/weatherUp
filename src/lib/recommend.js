@@ -22,7 +22,7 @@ export function dayContext(w, date, previewCode = null) {
   const snow = preview ? d.theme === 'snowy' : d.theme === 'snowy' || span.some((h) => describe(h.code).theme === 'snowy' && (h.pop >= 40 || h.rain > 0));
   return {
     date, isToday, preview, code, ...d,
-    feels, period, gap: day.max - day.min,
+    feels, period, min: day.min, max: day.max, gap: day.max - day.min,
     pop: day.pop, wetHours, wet, snow,
     wind: span.length ? Math.max(...span.map((h) => h.wind)) : w.now.wind,
     uv: day.uv,
