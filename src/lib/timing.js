@@ -17,7 +17,7 @@ export function bestWindow(w, date, place) {
     if (run.length >= 2 && (!best || run.length > best.length)) best = run;
     run = [];
   }
-  if (!best) return { ok: false, text: hours.length ? '오늘은 밖에서 하기 좋은 시간이 없어요' : '남은 낮 시간이 없어요' };
+  if (!best) return { ok: false, text: hours.length ? `${date === w.today ? '오늘은' : '이날은'} 밖에서 하기 좋은 시간이 없어요` : '남은 낮 시간이 없어요' };
   const from = best[0], to = best.at(-1);
   const pop = Math.max(...best.map((h) => h.pop ?? 0));
   const feels = best.reduce((s, h) => s + h.feels, 0) / best.length;
