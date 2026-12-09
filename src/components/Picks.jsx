@@ -3,18 +3,21 @@ import Icon from './Icon.jsx';
 import Sheet from './Sheet.jsx';
 import { dayName, round } from '../lib/weather.js';
 import { useMusic } from '../lib/music.jsx';
-import { useCover } from '../lib/covers.js';
+import { useCover, prefetchCovers } from '../lib/covers.js';
+import { fetchNearby, KIND_LABEL, distLabel, walkLabel } from '../lib/nearby.js';
+import { bestWindow } from '../lib/timing.js';
 import { foods as foodWhy, activities as actWhy } from '../lib/recommend.js';
 
 const img = (path) => import.meta.env.BASE_URL + path;
 const PLACE = { I: '실내', IC: '실내', O: '야외', OW: '야외', OS: '야외 · 눈', OC: '야외' };
 
 /* 추천 탭: 날짜 → 코디 · 먹을 것 · 할 것 · 들을 것. 콘텐츠는 DB(recommend RPC)에서 온다 */
-export default function Picks({ w, date, onDate, ctx, picks, loading, open, onOpen }) {
+export default function Picks({ w, date, onDate, ctx, picks, loading, open, onOpen, place }) {
   const food = foodWhy(ctx);
   const act = actWhy(ctx);
   const [more, setMore] = useState(false);
   useEffect(() => setMore(false), [date]);
+  useEffect(() => { if (picks?.tracks) prefetchCovers(picks.tracks); }, [picks]);
 
   return (
     <div className="picks">
@@ -75,7 +78,7 @@ export default function Picks({ w, date, onDate, ctx, picks, loading, open, onOp
         </div>
       )}
 
-      {open && picks && <Detail open={open} picks={picks} ctx={ctx} onClose={() => onOpen(null)} />}
+      {open && picks && <Detail open={open} picks={picks} ctx={ctx} w={w} date={date} place={place} onClose={() => onOpen(null)} />}
     </div>
   );
 }
@@ -142,7 +145,7 @@ function Track({ t, queue }) {
 }
 
 /* ───────── 상세 시트 ───────── */
-function Detail({ open, picks, ctx, onClose }) {
+function Detail({ open, picks, ctx, w, date, place, onClose }) {
   const list = { look: picks.looks, food: picks.foods, activity: picks.activities }[open.kind] || [];
   const item = list.find((x) => x.id === open.id);
   if (!item) return null;
@@ -153,7 +156,8 @@ function Detail({ open, picks, ctx, onClose }) {
       </div>
       {open.kind === 'look' && <LookBody l={item} ctx={ctx} guide={picks.guide} />}
       {open.kind === 'food' && <FoodBody f={item} ctx={ctx} />}
-      {open.kind === 'activity' && <ActBody a={item} ctx={ctx} />}
+      {open.kind === 'activity' && <ActBody a={item} ctx={ctx} win={bestWindow(w, date, item.place)} />}
+      {item.nearby && place && <Nearby kind={item.nearby} place={place} query={item.title} />}
     </Sheet>
   );
 }
@@ -205,7 +209,7 @@ function FoodBody({ f, ctx }) {
   );
 }
 
-function ActBody({ a, ctx }) {
+function ActBody({ a, ctx, win }) {
   const facts = [['소요', a.duration], ['비용', a.cost], ['강도', a.intensity]].filter(([, v]) => v);
   return (
     <>
@@ -215,8 +219,62 @@ function ActBody({ a, ctx }) {
           : a.place.startsWith('O') ? `${ctx.label}, 밖에 나가기 괜찮은 날이에요.`
           : '날씨와 상관없이 실내에서 즐길 수 있어요.'}
       </Why>
+      {win && (
+        <div className={'dt-time' + (win.ok ? '' : ' no')}>
+          <Icon name="clear" size={18} />
+          <div><b>{win.ok ? `하기 좋은 시간 ${win.text}` : win.text}</b>{win.detail && <small>{win.detail}</small>}</div>
+        </div>
+      )}
       {facts.length > 0 && <dl className="dt-facts">{facts.map(([k, v]) => <div key={k}><dt>{k}</dt><dd>{v}</dd></div>)}</dl>}
       <div className="dt-block"><h3>키워드</h3><Chips list={a.items} /></div>
     </>
   );
 }
+
+/* 근처 장소: 서버(Edge Function)가 OpenStreetMap에서 찾아 캐시한 결과. 실패하면 칸 전체를 숨긴다 */
+function Nearby({ kind, place, query }) {
+  const [state, setState] = useState({ status: 'loading', data: null });
+  useEffect(() => {
+    let alive = true;
+    setState({ status: 'loading', data: null });
+    fetchNearby(kind, place.lat, place.lon)
+      .then((data) => alive && setState({ status: data.places.length ? 'ok' : 'empty', data }))
+      .catch(() => alive && setState({ status: 'error', data: null }));
+    return () => { alive = false; };
+  }, [kind, place.lat, place.lon]);
+
+  if (state.status === 'error') return null;
+  const label = KIND_LABEL[kind] || '장소';
+  return (
+    <div className="dt-block near">
+      <h3>{place.name} 근처 {label}</h3>
+      {state.status === 'loading' && (
+        <ul className="near-list" aria-busy="true">{[0, 1, 2].map((i) => <li key={i}><span className="sk" style={{ height: 40, width: '100%' }} /></li>)}</ul>
+      )}
+      {state.status === 'empty' && <p className="muted small">반경 안에 등록된 {label}이(가) 없어요.</p>}
+      {state.status === 'ok' && (
+        <>
+          <ul className="near-list">
+            {state.data.places.slice(0, 6).map((p) => (
+              <li key={p.id}>
+                <a href={`https://map.naver.com/p/search/${encodeURIComponent(p.name)}?c=${p.lon},${p.lat},17,0,0,0,dh`} target="_blank" rel="noreferrer">
+                  <span className="near-name"><b>{p.name}</b>{(p.cuisine || p.hours) && <small>{[cuisineKo(p.cuisine), p.hours].filter(Boolean).join(' · ')}</small>}</span>
+                  <span className="near-dist"><b>{distLabel(p.dist)}</b><small>{walkLabel(p.dist)}</small></span>
+                </a>
+              </li>
+            ))}
+          </ul>
+          <p className="muted small">지도 데이터 © OpenStreetMap 기여자 · {state.data.cached ? '저장된 결과' : '방금 찾은 결과'}</p>
+        </>
+      )}
+    </div>
+  );
+}
+
+const CUISINE = {
+  korean: '한식', chinese: '중식', japanese: '일식', italian: '이탈리안', pizza: '피자', burger: '버거',
+  chicken: '치킨', noodle: '면', ramen: '라멘', coffee_shop: '커피', cafe: '카페', dessert: '디저트',
+  bakery: '빵', sushi: '초밥', barbecue: '고기', korean_barbecue: '고기', seafood: '해산물', vietnamese: '베트남',
+  thai: '태국', indian: '인도', mexican: '멕시칸', western: '양식', fast_food: '패스트푸드',
+};
+const cuisineKo = (c) => (c ? CUISINE[c] || null : null);

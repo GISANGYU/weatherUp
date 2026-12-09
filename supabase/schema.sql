@@ -1,5 +1,5 @@
 -- WeatherUp v2 스키마
--- 콘텐츠(읽기 전용) · 피드백(RPC로만 쓰기) · 근처 장소 캐시(Edge Function 전용)
+-- 콘텐츠(읽기 전용) · 피드백(RPC로만 쓰기) · 외부 API 캐시(Edge Function 전용)
 -- SQL Editor에서 한 번에 실행. 다시 실행해도 되도록 drop/create or replace 사용
 
 -- ───────── 콘텐츠 ─────────
@@ -86,9 +86,9 @@ create table if not exists outfit_feedback (
 create index if not exists feedback_region_day on outfit_feedback(region, day);
 create index if not exists feedback_band on outfit_feedback(band, day);
 
--- ───────── 근처 장소 캐시 ─────────
-create table if not exists nearby_cache (
-  key text primary key,                      -- 종류 + 좌표(소수 2자리 ≈ 1km 격자)
+-- ───────── 외부 API 캐시 (Edge Function 전용) ─────────
+create table if not exists api_cache (
+  key text primary key,                      -- nearby:<종류>:<좌표 소수 2자리> · cover:<검색어>
   payload jsonb not null,
   fetched_at timestamptz not null default now()
 );
@@ -101,7 +101,7 @@ alter table foods enable row level security;
 alter table activities enable row level security;
 alter table tracks enable row level security;
 alter table outfit_feedback enable row level security;
-alter table nearby_cache enable row level security;
+alter table api_cache enable row level security;
 
 drop policy if exists "read" on weather_themes;
 drop policy if exists "read" on looks;
@@ -116,7 +116,7 @@ create policy "read" on tracks for select using (true);
 
 grant usage on schema public to anon, authenticated;
 grant select on weather_themes, looks, foods, activities, tracks to anon, authenticated;
-revoke all on outfit_feedback, nearby_cache from anon, authenticated;
+revoke all on outfit_feedback, api_cache from anon, authenticated;
 
 -- ───────── 추천 함수 ─────────
 -- 날짜로 고정되는 0~1 난수: 같은 날엔 새로고침해도 같은 추천, 날짜가 바뀌면 순서가 바뀐다

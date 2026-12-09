@@ -276,7 +276,7 @@ export default function App() {
       <div className="page">
         <h1 className="page-title">{place.name}에서 오늘 뭐 할까</h1>
         <Picks w={w} date={data.pDate} onDate={setPicksDate} ctx={data.pctx} picks={picks} loading={picksLoading}
-          open={openItem} onOpen={setOpenItem} />
+          open={openItem} onOpen={setOpenItem} place={place} />
       </div>
     );
   } else {

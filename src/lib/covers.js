@@ -1,4 +1,5 @@
 import { useEffect, useState } from 'react';
+import { supabase } from './supabase.js';
 
 /* 앨범 커버: iTunes Search API (JSONP, 키 없음). 1학기 useMusicCovers 와 같은 방식.
    성공한 것만 기기에 저장하고, 실패는 이번 세션에만 기억한다 */
@@ -33,8 +34,24 @@ export function fetchCover(term) {
   return inflight[term];
 }
 
+export const coverTerm = (title, artist) => `${artist.split(/ ft\.| &|\(/)[0]} ${title.split('(')[0]}`.trim();
+
+/* 목록 전체를 Edge Function(cover)으로 한 번에 받아 캐시를 채운다. 서버는 결과를 30일 보관.
+   실패하면 각 곡이 JSONP로 따로 찾는다 */
+export async function prefetchCovers(list) {
+  const terms = [...new Set(list.map((t) => coverTerm(t.title, t.artist)))].filter((t) => cache[t] === undefined && !inflight[t]);
+  if (!terms.length || !supabase) return;
+  const job = supabase.functions.invoke('cover', { body: { terms } }).then(({ data, error }) => {
+    if (error || !data?.covers) throw error || new Error('empty');
+    for (const t of terms) cache[t] = data.covers[t]?.cover ?? null;
+    persist();
+  });
+  terms.forEach((t) => { inflight[t] = job.then(() => cache[t]).catch(() => { delete inflight[t]; return fetchCover(t); }).finally(() => { if (cache[t] !== undefined) delete inflight[t]; }); });
+  await job.catch(() => {});
+}
+
 export function useCover(title, artist) {
-  const term = `${artist.split(/ ft\.| &|\(/)[0]} ${title.split('(')[0]}`.trim();
+  const term = coverTerm(title, artist);
   const [url, setUrl] = useState(cache[term] || null);
   useEffect(() => {
     if (!term) { setUrl(null); return undefined; }

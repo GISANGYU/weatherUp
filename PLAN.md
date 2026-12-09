@@ -60,12 +60,13 @@
 ## 새 순서
 A. 키 없이 가능 (지금)
   1. React Router: /, /week, /picks, /places, 상세는 /picks/:kind/:id (시트를 URL로)
-  2. 상세 시트: 코디 · 음식 · 활동 · 음악
-  3. 활동 하기 좋은 시간대 (시간별 강수·체감·일몰로 계산)
-  4. 음악 이어 재생 (날씨별 목록 다음 곡)
-  5. 근처 장소: Overpass 직접 호출로 먼저 붙이고 Edge Function 나오면 교체
+  2. ~~상세 시트: 코디 · 음식 · 활동~~ 12.09 완료
+  3. ~~활동 하기 좋은 시간대~~ 12.09 완료 (src/lib/timing.js)
+  4. ~~음악 이어 재생~~ 12.09 완료
+  5. ~~근처 장소~~ 12.09 완료 (상세 시트, Edge Function 경유)
 B. Supabase (프로젝트 weatherup, ref hhlrrtgthznffelxhuwz, 서울, 무료 · 키는 .env.local)
   6. ~~스키마 + 이관 스크립트 + 추천 RPC~~ 12.09 완료 (supabase/schema.sql · seed.sql, scripts/build-seed.cjs)
   7. ~~피드백 · 개인 보정 · 집계~~ 12.09 완료 · 상세 시트 · 음악 이어 재생도 완료
-  8. Edge Function(근처 장소 · iTunes 캐시)
+  8. ~~Edge Function(근처 장소 · iTunes 캐시)~~ 12.09 완료: nearby · cover (대시보드 편집기로 배포, 코드는 supabase/functions/)
+     공개 Overpass 중 12.09 기준 mail.ru 미러만 동작(느림, 504 잦음) → 재시도 + api_cache 7일. 처음 찾는 동네는 10~25초
 C. PWA, 배포(승인 후), 포트폴리오 설명 갱신
