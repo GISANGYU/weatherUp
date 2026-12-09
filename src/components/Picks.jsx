@@ -1,6 +1,7 @@
 import { useEffect, useState } from 'react';
 import Icon from './Icon.jsx';
 import { dayName, round } from '../lib/weather.js';
+import { useMusic } from '../lib/music.jsx';
 
 const img = (path) => import.meta.env.BASE_URL + path;
 const mapSearch = (q) => `https://map.naver.com/p/search/${encodeURIComponent(q)}`;
@@ -49,18 +50,10 @@ export default function Picks({ w, date, onDate, ctx, look, food, act, music, pl
       <section className="card" aria-labelledby="h-music">
         <header className="card-head">
           <h2 id="h-music"><Icon name="note" size={16} />들을 것</h2>
-          <span>누르면 YouTube</span>
+          <span>누르면 바로 재생</span>
         </header>
         <ul className="tracks">
-          {music.map((m) => (
-            <li key={m.title + m.artist}>
-              <a href={m.link} target="_blank" rel="noreferrer">
-                <Cover title={m.title} artist={m.artist} />
-                <span className="tr-txt"><b>{m.title}</b><span>{m.artist}</span></span>
-                <Icon name="play" size={14} className="tr-play" />
-              </a>
-            </li>
-          ))}
+          {music.map((m) => <Track key={m.title + m.artist} m={m} />)}
         </ul>
       </section>
     </div>
@@ -105,7 +98,7 @@ const ACTIVITY_NAMES = {
 const HOME_ACTIVITIES = new Set(['ca3', 'ca10', 'rai3', 'rai4', 'rai5', 'rai6', 'rai7', 'rai8', 'rai9', 'rai10', 'rai11', 'snoa4']);
 
 /* 앨범 커버: iTunes 검색 API(JSONP). 실패하면 첫 글자 타일 */
-const COVER_KEY = 'wu.covers.v1';
+const COVER_KEY = 'wu.covers.v2'; // v1은 country=KR 검색 실패로 빈 값만 쌓여서 버림
 let coverCache = {};
 try { coverCache = JSON.parse(localStorage.getItem(COVER_KEY)) || {}; } catch { /* 무시 */ }
 let seq = 0;
@@ -117,18 +110,19 @@ function fetchCover(term) {
     const done = (url) => {
       delete window[cb]; s.remove(); clearTimeout(timer);
       coverCache[term] = url;
-      try { localStorage.setItem(COVER_KEY, JSON.stringify(coverCache)); } catch { /* 무시 */ }
+      // 실패(null)는 이번 세션에만 기억하고 저장하지 않는다
+      if (url) try { localStorage.setItem(COVER_KEY, JSON.stringify(Object.fromEntries(Object.entries(coverCache).filter(([, v]) => v)))); } catch { /* 무시 */ }
       resolve(url);
     };
     const timer = setTimeout(() => done(null), 6000);
     window[cb] = (j) => done(j.results?.[0]?.artworkUrl100?.replace('100x100', '200x200') || null);
     s.onerror = () => done(null);
-    s.src = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=1&country=KR&callback=${cb}`;
+    s.src = `https://itunes.apple.com/search?term=${encodeURIComponent(term)}&entity=song&limit=1&callback=${cb}`;
     document.head.appendChild(s);
   });
 }
 
-function Cover({ title, artist }) {
+function useCover(title, artist) {
   const term = `${artist.split(/ ft\.| &|\(/)[0]} ${title.split('(')[0]}`.trim();
   const [url, setUrl] = useState(coverCache[term] || null);
   useEffect(() => {
@@ -136,5 +130,22 @@ function Cover({ title, artist }) {
     fetchCover(term).then((u) => alive && setUrl(u));
     return () => { alive = false; };
   }, [term]);
-  return <span className="tr-cover">{url ? <img src={url} alt="" loading="lazy" /> : <em>{title[0]}</em>}</span>;
+  return url;
+}
+
+function Track({ m }) {
+  const { track, paused, play } = useMusic();
+  const cover = useCover(m.title, m.artist);
+  const id = m.title + '|' + m.artist;
+  const on = track?.id === id;
+  return (
+    <li className={on ? 'on' : ''}>
+      <button onClick={() => play({ id, title: m.title, artist: m.artist, link: m.link, cover })} aria-pressed={on && !paused}>
+        <span className="tr-cover">{cover ? <img src={cover} alt="" loading="lazy" /> : <em>{m.title[0]}</em>}</span>
+        <span className="tr-txt"><b>{m.title}</b><span>{m.artist}{m.genre ? ` · ${m.genre}` : ''}</span></span>
+        {on && !paused ? <span className="eq" aria-hidden="true"><i /><i /><i /></span> : <Icon name="play" size={14} className="tr-play" />}
+        <span className="sr-only">{on && !paused ? '일시정지' : '재생'}</span>
+      </button>
+    </li>
+  );
 }

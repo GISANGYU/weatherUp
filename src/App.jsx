@@ -16,6 +16,7 @@ import {
   loadPlaces, savePlaces, loadActive, saveActive, isOnboarded, setOnboarded,
   loadPreview, savePreview, placeId, dropWeather,
 } from './lib/store.js';
+import { MiniPlayer } from './lib/music.jsx';
 import { useForecasts, useClock, useOnline, usePullRefresh, useMedia, ago } from './lib/hooks.js';
 
 const TABS = [
@@ -357,6 +358,7 @@ export default function App() {
         </nav>
       )}
 
+      <MiniPlayer />
       {notice && <p className="toast" role="status">{notice}</p>}
 
       {sheet?.type === 'day' && w && (

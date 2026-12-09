@@ -191,6 +191,9 @@ export default function Icon({ name, day = true, size = 24, className, style }) 
     case 'chevron':
       body = <path d="M9 6l6 6-6 6" />;
       break;
+    case 'pause':
+      body = <path d="M8.5 5.5v13M15.5 5.5v13" />;
+      break;
     case 'gear':
       body = (
         <>
