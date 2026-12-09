@@ -131,3 +131,31 @@ export function useMedia(query) {
   }, [query]);
   return match;
 }
+
+/* 홈 화면에 설치: 브라우저가 beforeinstallprompt 를 주면 설정에 설치 버튼을 띄운다 */
+let deferred = null;
+const listeners = new Set();
+if (typeof window !== 'undefined') {
+  window.addEventListener('beforeinstallprompt', (e) => { e.preventDefault(); deferred = e; listeners.forEach((f) => f()); });
+  window.addEventListener('appinstalled', () => { deferred = null; listeners.forEach((f) => f()); });
+}
+export function useInstall() {
+  const [, force] = useState(0);
+  useEffect(() => {
+    const f = () => force((n) => n + 1);
+    listeners.add(f);
+    return () => listeners.delete(f);
+  }, []);
+  const standalone = typeof window !== 'undefined' && window.matchMedia('(display-mode: standalone)').matches;
+  return {
+    canInstall: !!deferred && !standalone,
+    standalone,
+    install: async () => {
+      if (!deferred) return;
+      deferred.prompt();
+      await deferred.userChoice.catch(() => {});
+      deferred = null;
+      listeners.forEach((f) => f());
+    },
+  };
+}

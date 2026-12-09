@@ -1,4 +1,5 @@
 import { useCallback, useEffect, useMemo, useRef, useState } from 'react';
+import { NavLink, matchPath, useLocation, useNavigate } from 'react-router-dom';
 import Icon from './components/Icon.jsx';
 import Sky from './components/Sky.jsx';
 import Sheet from './components/Sheet.jsx';
@@ -21,11 +22,26 @@ import { MiniPlayer } from './lib/music.jsx';
 import { useForecasts, useClock, useOnline, usePullRefresh, useMedia, ago } from './lib/hooks.js';
 
 const TABS = [
-  { id: 'today', label: '오늘', icon: 'partly' },
-  { id: 'week', label: '주간', icon: 'calendar' },
-  { id: 'picks', label: '추천', icon: 'sparkle' },
-  { id: 'places', label: '장소', icon: 'list' },
+  { id: 'today', path: '/', label: '오늘', icon: 'partly' },
+  { id: 'week', path: '/week', label: '주간', icon: 'calendar' },
+  { id: 'picks', path: '/picks', label: '추천', icon: 'sparkle' },
+  { id: 'places', path: '/places', label: '장소', icon: 'list' },
 ];
+const PATH = Object.fromEntries(TABS.map((t) => [t.id, t.path]));
+
+/* 주소 → 화면 · 시트.
+   시트(날짜 · 설정 · 추천 상세)는 열기 전 화면을 location.state.bg 로 들고 있다가 그 위에 뜬다.
+   주소로 바로 들어오면(bg 없음) 시트가 속한 화면을 뒤에 깐다 */
+function parseRoute(pathname) {
+  let m;
+  if ((m = matchPath('/day/:date', pathname))) return { view: 'week', sheet: { type: 'day', date: m.params.date } };
+  if (matchPath('/settings', pathname)) return { view: 'today', sheet: { type: 'settings' } };
+  if ((m = matchPath('/picks/:kind/:id', pathname))) return { view: 'picks', sheet: { type: 'item', kind: m.params.kind, id: m.params.id } };
+  if (matchPath('/week', pathname)) return { view: 'week' };
+  if (matchPath('/picks', pathname)) return { view: 'picks' };
+  if (matchPath('/places', pathname)) return { view: 'places' };
+  return { view: 'today' };
+}
 
 export default function App() {
   const [places, setPlaces] = useState(loadPlaces);
@@ -35,9 +51,13 @@ export default function App() {
     return list.some((p) => p.id === saved) ? saved : list[0]?.id ?? null;
   });
   const [started, setStarted] = useState(() => isOnboarded() || loadPlaces().length > 0);
-  const [tab, setTab] = useState('today');
-  const [sheet, setSheet] = useState(null);
-  const [picksDate, setPicksDate] = useState(null);
+  const location = useLocation();
+  const navigate = useNavigate();
+  const bg = location.state?.bg || null;
+  const route = parseRoute(location.pathname);
+  const tab = bg ? parseRoute(bg.pathname).view : route.view;
+  const sheet = route.sheet || null;
+  const picksDate = new URLSearchParams((bg || location).search).get('date');
   const [preview, setPreviewState] = useState(loadPreview);
   const [locating, setLocating] = useState(false);
   const [notice, setNotice] = useState('');
@@ -113,7 +133,7 @@ export default function App() {
       const name = await reverseName(pos);
       const here = { ...pos, ...name, source: 'gps', id: 'here' };
       setPlaces((list) => [here, ...list.filter((p) => p.id !== 'here')]);
-      if (!quiet) { setActiveId('here'); setTab('today'); }
+      if (!quiet) { setActiveId('here'); navigate('/'); }
       start();
       load(here, { force: true });
     } catch (error) {
@@ -138,7 +158,7 @@ export default function App() {
       setActiveId(p.id);
     }
     start();
-    setTab('today');
+    navigate('/');
     window.scrollTo(0, 0);
   }
 
@@ -153,14 +173,24 @@ export default function App() {
 
   function pick(id) {
     setActiveId(id);
-    setTab('today');
+    navigate('/');
     window.scrollTo(0, 0);
   }
 
   function go(next) {
-    setTab(next);
+    navigate(PATH[next] || next);
     window.scrollTo(0, 0);
   }
+
+  /* 시트 열기: 지금 화면을 bg 로 넘겨 그 위에 띄운다. 닫기: 앱 안에서 열었으면 뒤로, 주소로 들어왔으면 부모 화면으로 */
+  function openSheet(path) {
+    navigate(path, { state: { bg: bg || location } });
+  }
+  function closeSheet() {
+    if (bg) navigate(-1);
+    else navigate(PATH[route.view] + (picksDate && route.view === 'picks' ? `?date=${picksDate}` : ''), { replace: true });
+  }
+  const setPicksDate = (d) => navigate(`/picks?date=${d}`, { replace: true });
 
   function setPreview(code) {
     setPreviewState(code);
@@ -202,23 +232,22 @@ export default function App() {
   }, [w, preview, picksDate, adjust]);
 
   const { picks, picksLoading } = usePicks(view === 'picks' ? data?.pctx : null);
-  const [openItem, setOpenItem] = useState(null);
 
   if (!started) {
     return (
       <>
         <Sky theme={theme} day={isDay} />
-        {tab === 'places' ? (
+        {route.view === 'places' ? (
           <div className="solo">
             <header className="bar"><div className="bar-in">
-              <button className="icon-btn" onClick={() => setTab('today')} aria-label="뒤로"><Icon name="arrow" size={20} className="flip" /></button>
+              <button className="icon-btn" onClick={() => navigate('/')} aria-label="뒤로"><Icon name="arrow" size={20} className="flip" /></button>
               <h1 className="bar-title">장소 추가</h1>
             </div></header>
             <Places places={places} active={activeId} forecasts={forecasts} onPick={pick} onAdd={addPlace}
               onRemove={removePlace} onLocate={() => locate()} locating={locating} autoFocus />
           </div>
         ) : (
-          <Onboarding onLocate={() => locate()} onSearch={() => setTab('places')} locating={locating} error={onboardError} />
+          <Onboarding onLocate={() => locate()} onSearch={() => navigate('/places')} locating={locating} error={onboardError} />
         )}
       </>
     );
@@ -255,10 +284,10 @@ export default function App() {
           </div>
         )}
         <div className="stack">
-          <OutfitCard ctx={data.ctx} data={data.look} onMore={() => { setPicksDate(w.today); go('picks'); }}
+          <OutfitCard ctx={data.ctx} data={data.look} onMore={() => go(`/picks?date=${w.today}`)}
             feedback={preview == null && { day: w.today, region: place.name, onOffset: setOffset }} />
           <HourlyCard w={w} brief={preview == null ? data.brief : null} />
-          <WeekCard w={w} onSelect={(d) => setSheet({ type: 'day', date: d })} onAll={() => go('week')} />
+          <WeekCard w={w} onSelect={(d) => openSheet(`/day/${d}`)} onAll={() => go('week')} />
           <Details w={w} />
         </div>
       </div>
@@ -267,16 +296,18 @@ export default function App() {
     body = (
       <div className="stack page">
         <h1 className="page-title">{place.name} 7일 예보</h1>
-        <WeekCard w={w} onSelect={(d) => setSheet({ type: 'day', date: d })} />
+        <WeekCard w={w} onSelect={(d) => openSheet(`/day/${d}`)} />
         <p className="muted small center">날짜를 누르면 그날 시간별 예보와 옷차림을 볼 수 있어요.</p>
       </div>
     );
   } else if (view === 'picks') {
     body = (
       <div className="page">
-        <h1 className="page-title">{place.name}에서 오늘 뭐 할까</h1>
+        <h1 className="page-title">{place.name}, {data.pDate === w.today ? '오늘' : dayName(data.pDate, w.today)} 뭐 할까</h1>
         <Picks w={w} date={data.pDate} onDate={setPicksDate} ctx={data.pctx} picks={picks} loading={picksLoading}
-          open={openItem} onOpen={setOpenItem} place={place} />
+          open={sheet?.type === 'item' ? sheet : null}
+          onOpen={(it) => (it ? openSheet(`/picks/${it.kind}/${it.id}?date=${data.pDate}`) : closeSheet())}
+          place={place} />
       </div>
     );
   } else {
@@ -307,7 +338,7 @@ export default function App() {
             {desktop ? (
               <nav className="seg" aria-label="화면">
                 {TABS.filter((t) => t.id !== 'places').map((t) => (
-                  <button key={t.id} aria-current={view === t.id ? 'page' : undefined} onClick={() => go(t.id)}>{t.label}</button>
+                  <NavLink key={t.id} to={t.path} end aria-current={view === t.id ? 'page' : undefined}>{t.label}</NavLink>
                 ))}
               </nav>
             ) : (
@@ -324,7 +355,7 @@ export default function App() {
                   <Icon name="refresh" size={18} className={entry?.loading ? 'spin' : ''} />
                 </button>
               )}
-              <button className="icon-btn" onClick={() => setSheet({ type: 'settings' })} aria-label="설정">
+              <button className="icon-btn" onClick={() => openSheet('/settings')} aria-label="설정">
                 <Icon name="gear" size={20} />
               </button>
             </div>
@@ -350,10 +381,10 @@ export default function App() {
       {!desktop && (
         <nav className="tabbar" aria-label="화면">
           {TABS.map((t) => (
-            <button key={t.id} aria-current={tab === t.id ? 'page' : undefined} onClick={() => go(t.id)}>
+            <NavLink key={t.id} to={t.path} end aria-current={tab === t.id ? 'page' : undefined} onClick={() => window.scrollTo(0, 0)}>
               <Icon name={t.icon} size={22} />
               <span>{t.label}</span>
-            </button>
+            </NavLink>
           ))}
         </nav>
       )}
@@ -361,12 +392,12 @@ export default function App() {
       <MiniPlayer />
       {notice && <p className="toast" role="status">{notice}</p>}
 
-      {sheet?.type === 'day' && w && (
-        <DaySheet w={w} date={sheet.date} preview={preview} onClose={() => setSheet(null)}
-          onPicks={(d) => { setPicksDate(d); setSheet(null); go('picks'); }} />
+      {sheet?.type === 'day' && w && w.days.some((x) => x.date === sheet.date) && (
+        <DaySheet w={w} date={sheet.date} preview={preview} onClose={closeSheet}
+          onPicks={(d) => navigate(`/picks?date=${d}`, { replace: true })} />
       )}
       {sheet?.type === 'settings' && (
-        <Sheet title="설정" onClose={() => setSheet(null)}>
+        <Sheet title="설정" onClose={closeSheet}>
           <Settings preview={preview} onPreview={setPreview} />
         </Sheet>
       )}

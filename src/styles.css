@@ -137,11 +137,11 @@ input { font: inherit; color: inherit; }
   backdrop-filter: blur(20px) saturate(1.4); -webkit-backdrop-filter: blur(20px) saturate(1.4);
   border-top: 1px solid var(--card-line);
 }
-.tabbar button {
+.tabbar a {
   display: flex; flex-direction: column; align-items: center; justify-content: center; gap: 3px;
   font-size: 11px; font-weight: 500; color: var(--text-3);
 }
-.tabbar button[aria-current='page'] { color: #fff; }
+.tabbar a[aria-current='page'] { color: #fff; }
 
 /* ───────── 오늘: 히어로 ───────── */
 .hero { padding: 20px 8px 8px; text-align: center; }
@@ -511,6 +511,12 @@ input { font: inherit; color: inherit; }
 .settings { display: grid; gap: 24px; }
 .settings p.muted { font-size: 14px; margin-bottom: 12px; }
 .settings a { text-decoration: underline; text-underline-offset: 2px; }
+.install { display: flex; align-items: center; gap: 12px; padding: 14px; border-radius: 14px; background: #fff; border: 1px solid #e6e8eb; }
+.install img { border-radius: 12px; flex: none; }
+.install div { flex: 1; min-width: 0; }
+.install h3 { margin: 0 0 2px; font-size: 15px; color: var(--sheet-ink); }
+.install p.muted { margin: 0; font-size: 13px; }
+.install .btn-primary { width: auto; height: 40px; padding: 0 18px; flex: none; }
 .preview-grid { display: grid; grid-template-columns: repeat(4, 1fr); gap: 10px; }
 .pv { display: flex; flex-direction: column; align-items: center; gap: 6px; font-size: 12px; font-weight: 500; }
 .pv-swatch {
@@ -543,8 +549,8 @@ input { font: inherit; color: inherit; }
   .mini { left: auto; right: 24px; bottom: 20px; width: 360px; }
   .app:has(.mini) .main { padding-bottom: 110px; }
   .seg { display: inline-flex; gap: 2px; padding: 3px; border-radius: 12px; background: rgba(0, 0, 0, 0.2); }
-  .seg button { height: 34px; padding: 0 18px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--text-2); }
-  .seg button[aria-current='page'] { background: rgba(255, 255, 255, 0.92); color: #15171a; }
+  .seg a { display: inline-flex; align-items: center; height: 34px; padding: 0 18px; border-radius: 9px; font-size: 14px; font-weight: 600; color: var(--text-2); }
+  .seg a[aria-current='page'] { background: rgba(255, 255, 255, 0.92); color: #15171a; }
   .content { padding: 0; }
   .preview-band { margin: 0 0 12px; }
   .hero { padding-top: 28px; }
