@@ -64,8 +64,8 @@ A. 키 없이 가능 (지금)
   3. 활동 하기 좋은 시간대 (시간별 강수·체감·일몰로 계산)
   4. 음악 이어 재생 (날씨별 목록 다음 곡)
   5. 근처 장소: Overpass 직접 호출로 먼저 붙이고 Edge Function 나오면 교체
-B. Supabase 키 받은 뒤
-  6. 스키마 + catalog.js 이관 스크립트 + 추천 RPC
-  7. 피드백 · 개인 보정 · 집계
+B. Supabase (프로젝트 weatherup, ref hhlrrtgthznffelxhuwz, 서울, 무료 · 키는 .env.local)
+  6. ~~스키마 + 이관 스크립트 + 추천 RPC~~ 12.09 완료 (supabase/schema.sql · seed.sql, scripts/build-seed.cjs)
+  7. ~~피드백 · 개인 보정 · 집계~~ 12.09 완료 · 상세 시트 · 음악 이어 재생도 완료
   8. Edge Function(근처 장소 · iTunes 캐시)
 C. PWA, 배포(승인 후), 포트폴리오 설명 갱신
