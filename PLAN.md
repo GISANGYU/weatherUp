@@ -41,3 +41,31 @@
 4. Supabase 피드백·보정 (프로젝트 생성 후 키 필요)
 5. PWA, 상태 처리 마무리
 6. 배포(/weatherUp/ 덮어쓰기 — 승인 후), 포트폴리오 data.js·resume·letter 설명 갱신
+
+---
+
+# 12.09 추가 결정 — 쟁점: DB 구축 · 백엔드 콘텐츠 · React 강점
+
+## 선택한 것
+- DB(Supabase): 콘텐츠 테이블(looks/foods/activities/tracks + 날씨 태그) + 추천 RPC, 피드백 + 집계("서울 31명 중 74%"), Edge Function 캐시(근처 장소 · iTunes)
+- 콘텐츠: 전 콘텐츠 앱 안 상세 시트(외부 링크는 보조 버튼), 근처 장소(OpenStreetMap Overpass), 활동 "하기 좋은 시간" 계산, 음악 이어 재생
+- React: React Router(화면별 URL, 뒤로가기 · 공유)
+- 하지 않음: 관리자 페이지, TanStack Query
+
+## 확인한 것
+- OSM 데이터: 서울 중구 반경 1km 카페 98곳(이름 84), 2km 미술관·박물관 126곳 → 쓸 만함
+- 공개 Overpass 서버가 불안정함: overpass-api.de는 이 PC IP 차단, 미러는 요청 절반 실패
+  → 브라우저 직접 호출은 임시, Edge Function에서 받아 캐시하는 게 사실상 필수. 실패 시 근처 장소 칸만 숨김
+
+## 새 순서
+A. 키 없이 가능 (지금)
+  1. React Router: /, /week, /picks, /places, 상세는 /picks/:kind/:id (시트를 URL로)
+  2. 상세 시트: 코디 · 음식 · 활동 · 음악
+  3. 활동 하기 좋은 시간대 (시간별 강수·체감·일몰로 계산)
+  4. 음악 이어 재생 (날씨별 목록 다음 곡)
+  5. 근처 장소: Overpass 직접 호출로 먼저 붙이고 Edge Function 나오면 교체
+B. Supabase 키 받은 뒤
+  6. 스키마 + catalog.js 이관 스크립트 + 추천 RPC
+  7. 피드백 · 개인 보정 · 집계
+  8. Edge Function(근처 장소 · iTunes 캐시)
+C. PWA, 배포(승인 후), 포트폴리오 설명 갱신

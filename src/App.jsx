@@ -10,7 +10,8 @@ import { Hourly } from './components/Forecast.jsx';
 import { Hero, OutfitCard, HourlyCard, WeekCard, Details } from './components/Today.jsx';
 import { describe, dayName, WEEK, round } from './lib/weather.js';
 import { getPosition, reverseName } from './lib/geo.js';
-import { dayContext, outfit, foods, activities, tracks } from './lib/recommend.js';
+import { dayContext, outfit } from './lib/recommend.js';
+import { recommendRemote, recommendLocal, loadOffset } from './lib/supabase.js';
 import { briefing } from './lib/briefing.js';
 import {
   loadPlaces, savePlaces, loadActive, saveActive, isOnboarded, setOnboarded,
@@ -186,23 +187,22 @@ export default function App() {
     setActiveId(places[j].id);
   };
 
+  const view = desktop && tab === 'places' ? 'today' : tab;
+
+  /* 개인 보정: 피드백으로 쌓인 값만큼 체감온도를 옮겨 옷차림 · 추천을 고른다 */
+  const [offset, setOffset] = useState(loadOffset);
+  const adjust = useCallback((c) => (offset ? { ...c, feels: c.feels + offset, offset } : c), [offset]);
+
   const data = useMemo(() => {
     if (!w) return null;
-    const ctx = dayContext(w, w.today, preview);
+    const ctx = adjust(dayContext(w, w.today, preview));
     const pDate = w.days.some((d) => d.date === picksDate) ? picksDate : w.today;
-    const pctx = pDate === w.today ? ctx : dayContext(w, pDate, preview);
-    return {
-      ctx,
-      look: outfit(ctx),
-      brief: briefing(w),
-      pDate,
-      pctx,
-      plook: pDate === w.today ? null : outfit(pctx),
-      food: foods(pctx),
-      act: activities(pctx),
-      music: tracks(pctx, pDate === w.today ? w.now.day : true),
-    };
-  }, [w, preview, picksDate]);
+    const pctx = pDate === w.today ? ctx : adjust(dayContext(w, pDate, preview));
+    return { ctx, look: outfit(ctx), brief: briefing(w), pDate, pctx };
+  }, [w, preview, picksDate, adjust]);
+
+  const { picks, picksLoading } = usePicks(view === 'picks' ? data?.pctx : null);
+  const [openItem, setOpenItem] = useState(null);
 
   if (!started) {
     return (
@@ -224,7 +224,6 @@ export default function App() {
     );
   }
 
-  const view = desktop && tab === 'places' ? 'today' : tab;
   const updated = entry?.at ? ago(entry.at, clock) : '';
   const stale = entry?.error || !online;
 
@@ -256,7 +255,8 @@ export default function App() {
           </div>
         )}
         <div className="stack">
-          <OutfitCard ctx={data.ctx} data={data.look} onMore={() => { setPicksDate(w.today); go('picks'); }} />
+          <OutfitCard ctx={data.ctx} data={data.look} onMore={() => { setPicksDate(w.today); go('picks'); }}
+            feedback={preview == null && { day: w.today, region: place.name, onOffset: setOffset }} />
           <HourlyCard w={w} brief={preview == null ? data.brief : null} />
           <WeekCard w={w} onSelect={(d) => setSheet({ type: 'day', date: d })} onAll={() => go('week')} />
           <Details w={w} />
@@ -275,8 +275,8 @@ export default function App() {
     body = (
       <div className="page">
         <h1 className="page-title">{place.name}에서 오늘 뭐 할까</h1>
-        <Picks w={w} date={data.pDate} onDate={setPicksDate} ctx={data.pctx} look={data.plook || data.look}
-          food={data.food} act={data.act} music={data.music} placeName={[place.name, place.sub].filter(Boolean).join(' ')} />
+        <Picks w={w} date={data.pDate} onDate={setPicksDate} ctx={data.pctx} picks={picks} loading={picksLoading}
+          open={openItem} onOpen={setOpenItem} />
       </div>
     );
   } else {
@@ -411,4 +411,21 @@ function Skeleton() {
       <span className="sk sk-card short" />
     </div>
   );
+}
+
+/* 추천 콘텐츠: DB(recommend RPC) 먼저, 실패하면 로컬 엔진. 새 조건을 받는 동안은 이전 결과를 흐리게 유지 */
+function usePicks(ctx) {
+  const [state, setState] = useState({ picks: null, loading: false });
+  const k = ctx && [ctx.date, ctx.theme, Math.round(ctx.feels), ctx.wet, ctx.snow, Math.round(ctx.wind)].join('|');
+  useEffect(() => {
+    if (!ctx) return undefined;
+    let alive = true;
+    setState((s) => ({ ...s, loading: true }));
+    recommendRemote(ctx)
+      .catch(() => recommendLocal(ctx))
+      .then((picks) => { if (alive) setState({ picks, loading: false }); });
+    return () => { alive = false; };
+    // eslint-disable-next-line react-hooks/exhaustive-deps
+  }, [k]);
+  return { picks: state.picks, picksLoading: state.loading };
 }

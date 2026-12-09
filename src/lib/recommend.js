@@ -30,7 +30,7 @@ export function dayContext(w, date, previewCode = null) {
 }
 
 /* ───────── 옷차림: 체감온도 구간 ───────── */
-const BANDS = [
+export const BANDS = [
   { from: 28, title: '민소매나 반팔', outer: '없음', top: '민소매 · 반팔', bottom: '반바지 · 린넨 팬츠', shoes: '샌들' },
   { from: 23, title: '반팔이나 얇은 셔츠', outer: '없음', top: '반팔 · 얇은 셔츠', bottom: '반바지 · 면바지', shoes: '스니커즈 · 로퍼' },
   { from: 20, title: '긴팔과 얇은 가디건', outer: '얇은 가디건', top: '긴팔 티 · 셔츠', bottom: '면바지 · 청바지', shoes: '스니커즈' },
@@ -43,7 +43,8 @@ const BANDS = [
 
 export function outfit(ctx) {
   const t = ctx.feels;
-  const band = BANDS.find((b) => t >= b.from) || BANDS.at(-1);
+  const bandIndex = Math.max(0, BANDS.findIndex((b) => t >= b.from));
+  const band = BANDS[bandIndex];
   const extras = [];
   const firstWet = ctx.wetHours[0];
   if (ctx.wet) extras.push({ k: '우산', why: ctx.preview ? '비가 올 때' : firstWet ? `${hourLabel(firstWet.hour)} 강수확률 ${firstWet.pop}%` : '비 예보' });
@@ -59,7 +60,7 @@ export function outfit(ctx) {
     return (dist === 0 ? 6 : -dist) + (ctx.wet && l.rain ? 3 : 0) + (l.theme === ctx.theme ? 1 : 0);
   }).slice(0, 3);
 
-  return { band, extras, looks };
+  return { band, bandIndex, extras, looks };
 }
 
 /* ───────── 먹을 것 ───────── */

@@ -1,6 +1,7 @@
 import Icon from './Icon.jsx';
 import { Hourly, Weekly } from './Forecast.jsx';
 import { describe, round } from '../lib/weather.js';
+import Feedback from './Feedback.jsx';
 
 /* 오늘 화면: 지역 · 기온 → 한 줄 브리핑 → 옷차림 → 시간별 → 주간 미리보기 → 상세 */
 export function Hero({ place, w, label, brief, updated, preview }) {
@@ -21,15 +22,15 @@ export function Hero({ place, w, label, brief, updated, preview }) {
   );
 }
 
-export function OutfitCard({ ctx, data, onMore }) {
-  const { band, extras } = data;
+export function OutfitCard({ ctx, data, onMore, feedback }) {
+  const { band, bandIndex, extras } = data;
   const period = ctx.period && (ctx.period[0] === ctx.period[1] ? `${ctx.period[0]}시` : `${ctx.period[0]}~${ctx.period[1]}시`);
   const rows = [['겉옷', band.outer], ['상의', band.top], ['하의', band.bottom], ['신발', band.shoes]];
   return (
     <section className="card outfit" aria-labelledby="h-outfit">
       <header className="card-head">
         <h2 id="h-outfit"><Icon name="shirt" size={16} />{ctx.isToday ? '오늘 옷차림' : '옷차림'}</h2>
-        <span>{period ? `${period} ` : ''}체감 {round(ctx.feels)}°</span>
+        <span>{period ? `${period} ` : ''}체감 {round(ctx.feels)}°{ctx.offset ? ` (보정 ${ctx.offset > 0 ? '+' : ''}${ctx.offset}°)` : ''}</span>
       </header>
       <p className="outfit-title">{band.title}</p>
       <dl className="outfit-rows">
@@ -43,6 +44,10 @@ export function OutfitCard({ ctx, data, onMore }) {
         </ul>
       )}
       {onMore && <button className="card-more" onClick={onMore}>비슷한 코디 보기<Icon name="chevron" size={14} /></button>}
+      {feedback && (
+        <Feedback day={feedback.day} region={feedback.region} feels={ctx.feels - (ctx.offset || 0)} band={bandIndex}
+          onOffset={feedback.onOffset} />
+      )}
     </section>
   );
 }
