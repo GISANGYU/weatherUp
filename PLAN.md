@@ -59,7 +59,7 @@
 
 ## 새 순서
 A. 키 없이 가능 (지금)
-  1. React Router: /, /week, /picks, /places, 상세는 /picks/:kind/:id (시트를 URL로)
+  1. ~~React Router~~ 12.09 완료 (시트도 주소, state.bg 패턴)
   2. ~~상세 시트: 코디 · 음식 · 활동~~ 12.09 완료
   3. ~~활동 하기 좋은 시간대~~ 12.09 완료 (src/lib/timing.js)
   4. ~~음악 이어 재생~~ 12.09 완료
@@ -69,4 +69,5 @@ B. Supabase (프로젝트 weatherup, ref hhlrrtgthznffelxhuwz, 서울, 무료 ·
   7. ~~피드백 · 개인 보정 · 집계~~ 12.09 완료 · 상세 시트 · 음악 이어 재생도 완료
   8. ~~Edge Function(근처 장소 · iTunes 캐시)~~ 12.09 완료: nearby · cover (대시보드 편집기로 배포, 코드는 supabase/functions/)
      공개 Overpass 중 12.09 기준 mail.ru 미러만 동작(느림, 504 잦음) → 재시도 + api_cache 7일. 처음 찾는 동네는 10~25초
-C. PWA, 배포(승인 후), 포트폴리오 설명 갱신
+C. ~~PWA~~ 12.09 완료 · 녹화 docs/media · 정리 docs/PORTFOLIO_NOTES.md
+   남음: 배포(gh-pages 덮어쓰기 + v2 브랜치 푸시, 사용자 확인 필요), 포트폴리오 data.js · resume · letter 문구
