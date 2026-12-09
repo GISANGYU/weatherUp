@@ -20,7 +20,7 @@ const moon = (dx = 0, dy = 0, s = 1) => (
 const cloud = 'M7 18.5h10a4 4 0 0 0 .6-7.95A5.5 5.5 0 0 0 7.1 9.6 4.5 4.5 0 0 0 7 18.5z';
 const cloudHi = 'M7.5 13.5h9a3.6 3.6 0 0 0 .5-7.15A4.9 4.9 0 0 0 7.6 5.3 4.1 4.1 0 0 0 7.5 13.5z';
 
-export default function Icon({ name, day = true, size = 24, className }) {
+export default function Icon({ name, day = true, size = 24, className, style }) {
   let body;
   switch (name) {
     case 'clear':
@@ -191,11 +191,78 @@ export default function Icon({ name, day = true, size = 24, className }) {
     case 'chevron':
       body = <path d="M9 6l6 6-6 6" />;
       break;
+    case 'gear':
+      body = (
+        <>
+          <circle cx="12" cy="12" r="3" />
+          <path d="M19.4 13.5a7.6 7.6 0 0 0 0-3l2-1.5-2-3.4-2.3 1a7.5 7.5 0 0 0-2.6-1.5L14 2.6h-4l-.4 2.5A7.5 7.5 0 0 0 7 6.6l-2.3-1-2 3.4 2 1.5a7.6 7.6 0 0 0 0 3l-2 1.5 2 3.4 2.3-1a7.5 7.5 0 0 0 2.6 1.5l.4 2.5h4l.4-2.5a7.5 7.5 0 0 0 2.6-1.5l2.3 1 2-3.4z" />
+        </>
+      );
+      break;
+    case 'plus':
+      body = <path d="M12 5v14M5 12h14" />;
+      break;
+    case 'minus':
+      body = <path d="M5 12h14" />;
+      break;
+    case 'list':
+      body = <path d="M8.5 6.5h11M8.5 12h11M8.5 17.5h11M4.5 6.5h.01M4.5 12h.01M4.5 17.5h.01" />;
+      break;
+    case 'sparkle':
+      body = (
+        <>
+          <path d="M12 3.5l1.9 5.1 5.1 1.9-5.1 1.9L12 17.5l-1.9-5.1L5 10.5l5.1-1.9z" />
+          <path d="M18.5 16v4M16.5 18h4" />
+        </>
+      );
+      break;
+    case 'wind':
+      body = <path d="M3.5 9h11a2.5 2.5 0 1 0-2.5-2.5M3.5 13h15a2.5 2.5 0 1 1-2.5 2.5M3.5 17h7" />;
+      break;
+    case 'thermo':
+      body = (
+        <>
+          <path d="M10 14.2V5a2 2 0 0 1 4 0v9.2a4 4 0 1 1-4 0z" />
+          <path d="M12 10v6.5" />
+        </>
+      );
+      break;
+    case 'sunrise':
+      body = (
+        <>
+          <path d="M3.5 18.5h17M7.5 18.5a4.5 4.5 0 0 1 9 0" />
+          <path d="M12 3.5v6M9.5 6.5L12 4l2.5 2.5M4.8 12.3l1.4 1M19.2 12.3l-1.4 1" />
+        </>
+      );
+      break;
+    case 'uv':
+      body = sun(12, 12, 3.2, 2.4);
+      break;
+    case 'umbrella':
+      body = (
+        <>
+          <path d="M3.5 12a8.5 8.5 0 0 1 17 0z" />
+          <path d="M12 12v6.5a2 2 0 0 1-4 0" />
+          <path d="M12 3.5v-1" />
+        </>
+      );
+      break;
+    case 'refresh':
+      body = <path d="M19.5 12a7.5 7.5 0 1 1-2.2-5.3M19.5 4.5v4h-4" />;
+      break;
+    case 'cloud-off':
+      body = (
+        <>
+          <path d="M7 18.5h10a4 4 0 0 0 1.9-.5M20.7 15a4 4 0 0 0-3.1-4.45A5.5 5.5 0 0 0 9.9 7.1M6.4 9.9A4.5 4.5 0 0 0 7 18.5" />
+          <path d="M3.5 3.5l17 17" />
+        </>
+      );
+      break;
     default:
       body = <circle cx="12" cy="12" r="3" />;
   }
   return (
-    <svg viewBox="0 0 24 24" width={size} height={size} className={className} aria-hidden="true" {...P}>
+    <svg viewBox="0 0 24 24" width={size} height={size} className={className} style={style} aria-hidden="true" {...P}>
       {body}
     </svg>
   );
